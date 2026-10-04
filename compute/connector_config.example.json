@@ -1,0 +1,29 @@
+{
+  "default": "hpc",
+  "runners": {
+    "hpc": {
+      "host": "login.explorer.northeastern.edu",
+      "user": "",
+      "key": "~/.ssh/id_ed25519_explorer",
+      "account": "",
+      "partition": "gpu-short",
+      "gres": "gpu:1",
+      "time": "00:10:00",
+      "project_dir": "$HOME/hpcjobs",
+      "hf_home": "/scratch/$USER/hf",
+      "pip_cache_dir": "/scratch/$USER/pip",
+      "torch_home": "/scratch/$USER/torch"
+    },
+    "runpod": {
+      "gpu_type": "A100",
+      "api_key_env": "RUNPOD_API_KEY"
+    },
+    "aws": {
+      "region": "us-east-1",
+      "instance_type": "g5.xlarge",
+      "key_name": "capstone",
+      "pem": "~/.ssh/aws-capstone.pem",
+      "profile": "default"
+    }
+  }
+}
