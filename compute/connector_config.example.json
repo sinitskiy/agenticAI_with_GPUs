@@ -15,7 +15,14 @@
       "torch_home": "/scratch/$USER/torch"
     },
     "runpod": {
-      "gpu_type": "A100",
+      "gpu_type": "NVIDIA A100-SXM4-80GB",
+      "gpu_count": 1,
+      "image": "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",
+      "cloud_type": "SECURE",
+      "disk_gb": 30,
+      "volume_gb": 0,
+      "key": "~/.ssh/id_ed25519",
+      "pubkey": "~/.ssh/id_ed25519.pub",
       "api_key_env": "RUNPOD_API_KEY"
     },
     "aws": {
@@ -27,3 +34,4 @@
     }
   }
 }
+
