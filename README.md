@@ -4,7 +4,7 @@ Lets an AI agent reach a GPU on its own: write a job script, submit it, poll it,
 results back, cancel it if needed, with no human at the shell. Three backends sit behind one
 CLI, so the same commands and the same job scripts work on all of them.
 
-Built for ALY6980. Shared across teams; see [Contributing](#contributing).
+Shared across teams; see [Contributing](#contributing).
 
 **Backend status:** `hpc` (Explorer) works end to end. `runpod` is implemented but its pod
 lifecycle is untested. `aws` is a stub — every method raises.
