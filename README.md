@@ -51,6 +51,7 @@ sacctmgr show assoc user=$USER format=account%40
 | `compute/runners/hpc.py` | Slurm over SSH |
 | `compute/runners/runpod.py` | RunPod API |
 | `compute/runners/aws.py` | stub |
+| `.claude/skills/` | reusable procedures, one directory each. Not Claude-specific — plain markdown with a short header. Start with `gpu-env-build` for environment setup |
 | `compute/RUNBOOK_hpc.md` | Explorer: SSH keys, first job, monitoring, troubleshooting |
 | `compute/RUNBOOK_runpod.md` | RunPod setup and usage |
 | `compute/SMOKE_TEST_PROMPT.md` | hand this to an agent to verify a backend works |

@@ -5,6 +5,8 @@ description: Build a working Python + CUDA environment for a cloned repository o
 
 # Building a GPU environment for a cloned repo
 
+*The YAML header above is Claude Code's auto-discovery metadata. If your tool does not use it, ignore it and read on — the rest of this file is tool-neutral.*
+
 **Scope.** Getting a repository's code to import and run on a GPU. Not the science, and not job
 submission — for reaching a GPU at all, see `compute/AGENTS_gpu_section.md` and `connector.py`.
 
@@ -155,7 +157,7 @@ Prefer pre-staging.
 ## 6. Verify before you trust it
 
 Prove the environment works, **on the same card class you will use for real work**. Run
-`verify_env.sh` from this skill directory — it checks the environment and writes the step 7
+`verify_env.sh` from this directory — it checks the environment and writes the step 7
 attestation in one pass:
 
 ```bash
