@@ -13,3 +13,6 @@ logs/
 jobs.jsonl
 fetched/
 __pycache__/
+
+# audit trail - local record, not shared
+audit.log

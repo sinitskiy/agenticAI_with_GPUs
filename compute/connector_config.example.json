@@ -1,4 +1,7 @@
 {
+  "_comment": "Copy to connector_config.json and fill in user + account. That file is gitignored.",
+  "_gpu_ladder": "On Explorer, prefer gpu:h200:1, then gpu:a100:1, then gpu:v100-sxm2:1 (fp32 only - say so in any number you report). Everything else faster than an A100 lives in the 1-hour 'sharing' partition.",
+  "_account": "Find yours with: sacctmgr show assoc user=$USER format=account%40",
   "default": "hpc",
   "runners": {
     "hpc": {
@@ -6,9 +9,9 @@
       "user": "",
       "key": "~/.ssh/id_ed25519_explorer",
       "account": "",
-      "partition": "gpu-short",
-      "gres": "gpu:1",
-      "time": "00:10:00",
+      "partition": "gpu",
+      "gres": "gpu:h200:1",
+      "time": "02:00:00",
       "project_dir": "$HOME/hpcjobs",
       "hf_home": "/scratch/$USER/hf",
       "pip_cache_dir": "/scratch/$USER/pip",
@@ -34,4 +37,3 @@
     }
   }
 }
-
