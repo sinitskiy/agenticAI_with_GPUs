@@ -4,9 +4,18 @@ Unlike Slurm there is no scheduler and no job: create_pod gives you a machine,
 not a queued run. So the run's state lives in a sentinel file the script writes
 on exit, and `status()` reads it back over SSH. A pod that is up tells you
 nothing about whether the work finished.
+
+Two bookkeeping rules this runner has to respect, both learned the hard way:
+
+  * `cost()` must return an `end` key. The ledger sorts on it, and a runner that
+    omits it raises KeyError for every row it produced.
+  * Terminations do not go in `jobs.jsonl`. The ledger counts rows there, so a
+    second row per run double-counts every pod that was ever cancelled. They go
+    in a sidecar only this runner reads.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -15,7 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .base import (Runner, RunnerError, DONE, FAILED, PENDING,
-                   RUNNING, UNKNOWN, FETCH_DIR)
+                   RUNNING, UNKNOWN, FETCH_DIR, RUNS_FILE)
 
 try:
     import runpod as runpod_sdk
@@ -25,6 +34,9 @@ except ImportError:
 REMOTE_DIR = "/workspace/run"
 SENTINEL = f"{REMOTE_DIR}/exit_code"
 LOGFILE = f"{REMOTE_DIR}/run.log"
+
+# Termination times live here, not in jobs.jsonl - see the module docstring.
+TERM_FILE = RUNS_FILE.parent / "runpod_terminations.jsonl"
 
 
 class RunPodRunner(Runner):
@@ -247,9 +259,43 @@ class RunPodRunner(Runner):
                 f"  It may still be billing. Check the RunPod console and kill it by hand."
             ) from exc
 
-        self.record_run({"job_id": run_id, "event": "terminated",
-                         "terminated_utc": datetime.now(timezone.utc).isoformat()})
+        self._record_termination(run_id)
         self.audit("cancel", f"{run_id} terminated", 0)
+
+    # ---------------------------------------------------------- terminations
+
+    def _record_termination(self, run_id: str) -> None:
+        """When this pod stopped billing.
+
+        Deliberately not `record_run()`: that appends to jobs.jsonl, which the
+        ledger treats as one row per run. A termination row there makes every
+        cancelled pod appear twice.
+        """
+        try:
+            with TERM_FILE.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({
+                    "job_id": run_id,
+                    "terminated_utc": datetime.now(timezone.utc).isoformat(),
+                }) + "\n")
+        except OSError:
+            pass          # bookkeeping must never take down a termination
+
+    @staticmethod
+    def _terminations() -> dict[str, str]:
+        """run_id -> termination timestamp. Last write wins."""
+        if not TERM_FILE.exists():
+            return {}
+        out: dict[str, str] = {}
+        for line in TERM_FILE.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if rec.get("job_id") and rec.get("terminated_utc"):
+                out[rec["job_id"]] = rec["terminated_utc"]
+        return out
 
     # ------------------------------------------------------------------ cost
 
@@ -257,21 +303,22 @@ class RunPodRunner(Runner):
         """Billed wall-clock: creation to termination, including boot and idle.
 
         Not the duration of the work — a pod that booted for four minutes and sat
-        idle for an hour after finishing billed for all of it. Timestamps come
-        from jobs.jsonl because the API forgets a pod once it is terminated.
+        idle for an hour after finishing billed for all of it. Start times come
+        from jobs.jsonl and end times from the termination sidecar, because the
+        API forgets a pod once it is terminated.
+
+        Every row carries `end`, matching the Slurm runner, because the ledger
+        sorts on that key.
         """
-        submits, kills = {}, {}
-        for rec in self.load_runs(self.name):
-            if rec.get("event") == "terminated":
-                kills[rec["job_id"]] = rec["terminated_utc"]
-            elif rec.get("submitted_utc"):
-                submits[rec["job_id"]] = rec
+        kills = self._terminations()
+        submits = {r["job_id"]: r for r in self.load_runs(self.name)
+                   if r.get("submitted_utc")}
 
         rows = []
         for run_id in run_ids:
-            rec = submits.get(run_id, {})
+            rec = submits.get(run_id)
             if not rec:
-                rows.append({"run_id": run_id, "state": "unrecorded",
+                rows.append({"run_id": run_id, "state": "unrecorded", "end": "",
                              "elapsed_s": 0.0, "ngpu": 0, "gpu_hours": 0.0,
                              "usd": 0.0, "note": "not in jobs.jsonl"})
                 continue
@@ -295,8 +342,11 @@ class RunPodRunner(Runner):
             ngpu = int(rec.get("gpu_count") or 1)
             rate = float(rec.get("cost_per_hr") or 0)
             rows.append({
-                "run_id": run_id, "state": state,
-                "elapsed_s": secs, "ngpu": ngpu,
+                "run_id": run_id,
+                "state": state,
+                "end": end.isoformat(timespec="seconds") if end_s else "",
+                "elapsed_s": secs,
+                "ngpu": ngpu,
                 "gpu_hours": secs * ngpu / 3600.0,
                 "usd": secs / 3600.0 * rate,
             })
