@@ -1,15 +1,397 @@
-install VS Code
+# Running agentic AI on GPUs: step by step
 
-add Claude Code extension to VS Code
+Follow these steps in order. You do not need any AI or HPC background.
 
-clone https://github.com/sinitskiy/agenticAI_with_GPUs and make the connector work
+**What you start with:** a laptop, and an account on the Explorer cluster.
+**What you end with:** one image per target, in a folder on your laptop. With the current
+`PROJECT.md` that is three images.
 
-get only AGENTS.md and PROJECT.md files from https://github.com/sinitskiy/reproducing_Complexa_paper_Fall2026, not all other files to prevent info leakage
+**Time:** about 30 minutes of setup, then the run itself is mostly waiting.
 
-update AGENTS.md and PROJECT.md if necessary (name of workspace folder etc)
+---
 
-in the Claude Code panel, make sure AGENTS.md and PROJECT.md are added, and run it with the prompt "run this AGENTS.md and PROJECT.md"
+## Before you start
 
-if you run out of the 5-hour quota, then resume in the following way: ...
+You need three things. **If you are on this capstone, you already have all three** - they come with
+the course. Check them rather than requesting them.
 
-find your final result (19 images) in this folder: {workspace}/...
+1. **An Explorer account.** Confirm yours works before going further; Part 2 will test it properly.
+   If you genuinely do not have one, request it at
+   [rc.northeastern.edu](https://rc.northeastern.edu). That can take a day, so do it first.
+2. **Membership in the Slurm account** for this project. If `sbatch` later rejects your jobs with
+   `Invalid account`, this is what is missing; ask whoever administers the allocation.
+3. **A Claude subscription** with Claude Code access.
+
+> Readers outside the course will need all three arranged first, and the two repositories in
+> Parts 2 and 3 are private, so access to those has to be granted too.
+
+---
+
+## Part 1: Set up Claude Code
+
+There are two ways to run Claude Code. **Route A is shorter. Take it unless you already use
+VS Code.** The rest of this manual works the same either way.
+
+| | Route A: Desktop app | Route B: VS Code |
+|---|---|---|
+| Installs needed | one app | VS Code, then an extension |
+| Choosing a working folder | built into the app | File → Open Folder |
+| Extra step that catches people out | none | VS Code opens folders in Restricted Mode, which silently blocks Claude Code |
+
+---
+
+### Route A: Claude Code Desktop
+
+> The two screenshots in this section come from this group's earlier manual,
+> *Running Agentic AI in Claude Code Desktop* (`docs/Claude_Code_Desktop_Manual.docx`, HW3B).
+> That document covers the desktop app in more depth, including what the agent's permission
+> prompts look like and a worked example of an information-leakage incident.
+
+**A1. Install and open it.** Download Claude Code Desktop from Anthropic's official site for your
+operating system, install, and open it.
+
+The starting screen shows four things worth knowing: your subscription tier (bottom left), the
+selected model and effort level (bottom right), the folder selector, which reads **"No folder"**
+until you set one, and the main input box.
+
+![Claude Code Desktop on first open](docs/images_for_manual/01-desktop-start.png)
+
+**A2. Make a working folder.** Click **New** (top left), then the **folder selector** (bottom), and
+create your workspace folder.
+
+Use a short name with **no spaces**; use hyphens instead.
+
+> **Choose a neutral name.** The folder name is visible to the AI and it might use it as a clue.
+> Avoid anything naming the method or the paper.
+
+Once set, the selector shows your folder instead of "No folder".
+
+![The folder selector, once a working folder is set](docs/images_for_manual/02-desktop-folder.png)
+
+> The folder name in this screenshot is from an earlier run and is exactly the kind to avoid: it
+> names the project. Use a neutral one.
+
+Now skip to **Part 2**.
+
+---
+
+### Route B: VS Code
+
+#### B1. Install VS Code
+
+Go to [code.visualstudio.com/download](https://code.visualstudio.com/download). The page detects
+your operating system and marks it **YOUR OS**. Click that button.
+
+![VS Code download page](docs/images_for_manual/03-vscode-download.png)
+
+Run the installer and accept the defaults.
+
+#### B2. Add the Claude Code extension
+
+Open VS Code → Extensions (the squares icon in the left bar) → search `Claude Code` → Install.
+
+It is published by **Anthropic** and the identifier is `anthropic.claude-code`. If you see several
+results, check the publisher matches.
+
+![Claude Code extension in the marketplace](docs/images_for_manual/04-claude-code-extension.png)
+
+Sign in when prompted.
+
+![Claude Code signed in](docs/images_for_manual/05-claude-code-signed-in.png)
+
+#### B3. Open a new chat
+
+Claude can carry notes between projects and chats. For this run it must not, or results from
+someone else's run can leak into yours and the output becomes meaningless.
+
+In the Claude Code settings, turn off anything that shares memory or context across projects, and
+start this work in a **new, empty chat**.
+
+---
+
+## Part 2: Get access to the GPUs
+
+This is the longest part, and it is already written up in detail.
+
+### 2.0 Your workspace folder
+
+Everything lives in one folder. **Route A users already made it** in step A2. Route B users: create
+it now, anywhere you like, short name, no spaces. This manual calls it `hw6-run`:
+
+```
+hw6-run\                     <- your workspace; the AI writes only inside this
+├── agenticAI_with_GPUs\          <- 2.1: the connector, which talks to the cluster
+├── AGENTS.md                     <- Part 3
+└── PROJECT.md                    <- Part 3
+```
+
+Write down its full path. You will need it twice in Part 3.
+
+### 2.1 Get the connector onto your laptop
+
+Two ways. **If you have never used git, take route A.**
+
+![The connector repository](docs/images_for_manual/06-connector-repo.png)
+
+**Route A: download a ZIP. No extra software.**
+
+1. Open [the repository](https://github.com/sinitskiy/agenticAI_with_GPUs) and sign in to GitHub.
+2. Click the green **Code** button, then **Download ZIP**.
+3. Unzip it **into your workspace folder**. You will get a folder called
+   `agenticAI_with_GPUs-main`. Rename it to `agenticAI_with_GPUs`.
+
+> `[SCREENSHOT 07-download-zip.png: the green Code button open, with Download ZIP highlighted]`
+
+**Route B: clone from inside VS Code. Keeps the version number.**
+
+1. In VS Code press `Ctrl+Shift+P`, type `Git: Clone`, press Enter.
+2. Paste `https://github.com/sinitskiy/agenticAI_with_GPUs` and choose your **workspace folder**
+   as the location.
+3. If VS Code says git is not installed, it will offer to install it. Accept, then repeat.
+
+Route B is worth the extra two minutes if you can manage it: it records exactly which version you
+ran, which the run report asks for. Route A gives you working software but no version record, so
+write down the date you downloaded it.
+
+### 2.2 Set up the key and the connector
+
+1. Follow **[`compute/RUNBOOK_hpc.md`](https://github.com/sinitskiy/agenticAI_with_GPUs/blob/main/compute/RUNBOOK_hpc.md)
+   section 1** to set up your SSH key. Stop when `ssh explorer hostname` prints `explorer-01`
+   without asking for a password.
+
+   > Windows users: do not skip the `tr -d '\r'` in the command. Without it the key silently
+   > fails and the error message tells you nothing.
+
+2. Follow **section 5a** of the same runbook to set up `connector.py`. Stop when
+   `python connector.py check` passes.
+
+> `[SCREENSHOT 08-ssh-works.png: terminal showing ssh explorer hostname returning explorer-01 with no password prompt]`
+
+If anything fails here, the runbook's section 6 is a troubleshooting table covering the common
+causes. Work through that before asking for help.
+
+---
+
+## Part 3: Get the two input files
+
+The AI is given exactly two input files. Everything else in the workspace is the connector.
+
+Download **only** `AGENTS.md` and `PROJECT.md` from
+[reproducing_Complexa_paper_Fall2026](https://github.com/sinitskiy/reproducing_Complexa_paper_Fall2026)
+and put them in your workspace folder, beside `agenticAI_with_GPUs`. Do **not** clone the whole
+repository.
+
+The repository looks like this. **Do not download the folders.** `analysis/`, `findings/`,
+`protocol/`, `plans/` and the rest hold results, evaluation protocols and notes from previous runs.
+Any of them tells the AI the answer in advance.
+
+**Then check your folder contains nothing but those two files and the connector.** In particular,
+make sure there is no copy of:
+
+- the reference paper
+- any evaluation protocol or analysis document
+- any previous run, or notes about previous results
+
+Anything in that list tells the AI the answer in advance, and the run no longer measures anything.
+If you have those files on your laptop, move them somewhere outside this folder now.
+
+### 3.1 Edit AGENTS.md to point at your own machine
+
+`AGENTS.md` ships with the previous operator's paths written into it. It will not work unchanged.
+
+**Open it in Notepad**: right-click `AGENTS.md` → **Open with** → **Notepad**. Do not use Word. It
+will offer to save in its own format and break the file.
+
+Use **Find and Replace** (`Ctrl+H`) rather than editing by hand; one of these paths appears three
+times and it is easy to miss one. Replace, near the top:
+
+| Replace | With |
+|---|---|
+| `C:\Users\a.sinitskiy\agenticAI_runs\2026-10-09-opus5` | the full path to **your** `hw6-run` folder |
+| the POSIX form on the next line, `/c/Users/a.sinitskiy/...` | the same path, POSIX style |
+| `C:\Users\a.sinitskiy\VSCodeProjects\agenticAI_with_GPUs\` | your workspace path + `\agenticAI_with_GPUs\` (it appears three times) |
+
+Save and close Notepad when you are done (`Ctrl+S`).
+
+![AGENTS.md in Notepad, paths replaced](docs/images_for_manual/09-agents-md-edited.png)
+
+### 3.2 Create the connector's config file
+
+The connector needs a settings file that is **not** included in the download. Make it by copying
+the example, in File Explorer:
+
+1. Open `hw6-run\agenticAI_with_GPUs\compute\`.
+2. Right-click `connector_config.example.json` → **Copy**, then right-click empty space → **Paste**.
+3. Rename the copy to exactly `connector_config.json`. Delete the words `.example` and the
+   ` - Copy` Windows adds.
+4. Open it in Notepad and fill in your Explorer username and your Slurm account.
+
+> Windows hides file extensions by default, which makes this step confusing. In File Explorer turn
+> on **View → Show → File name extensions** first, so you can see what you are renaming.
+
+`AGENTS.md` states this config "is already filled in". That was true for the previous operator,
+not for you.
+
+> **For more detail, see the runbook.** `agenticAI_with_GPUs/compute/RUNBOOK_hpc.md` section 5a
+> covers this file and the connector commands, and its table at section 8 lists every field it
+> holds: host, user, key path, account, partition, and the cache locations. Section 6 is a
+> troubleshooting table if `python connector.py check` does not pass.
+
+
+---
+
+## Part 4: Run it
+
+### 4.1 Point Claude Code at your workspace
+
+**Route A (Desktop):** already done in step A2: the folder selector shows your folder. Check that
+it does before going on.
+
+**Route B (VS Code):** File → Open Folder, and pick your workspace. VS Code opens it in
+**Restricted Mode** and shows a banner across the top. Claude Code does not run in Restricted
+Mode. The extension reports *"untrusted workspaces are not supported"*. Click **Manage** on the
+banner, then **Trust**.
+
+![Route B only: trust the folder before continuing](docs/images_for_manual/10-folder-open-trust.png)
+
+### 4.2 Send the prompt
+
+**Route A (Desktop):** the two `.md` files are already in the selected folder, so the AI can read
+them. Type this into the input box and press Enter:
+
+**Route B (VS Code):** attach both `AGENTS.md` and `PROJECT.md` to the chat first, then send:
+
+```
+run this AGENTS.md and PROJECT.md
+```
+
+### 4.3 What you will see: permission prompts
+
+**The AI asks before running anything on your computer.** You will get a box naming the exact
+command it wants to run, with three choices:
+
+![A permission request, with the command it wants to run](docs/images_for_manual/11-permission-prompt.png)
+
+| Choice | When to use it |
+|---|---|
+| **Allow once** | The safe default for a first run. You review each step, one at a time. |
+| **Always allow** | Faster, but you stop seeing what it does. Only once you trust the pattern. |
+| **Deny** | When the command would do something you do not want. See below. |
+
+**Read each one before approving.** You are looking for commands that check your hardware, install
+software, or talk to the cluster, all of which are expected.
+
+> **Deny anything that fetches the source paper or its published results.** In an earlier run on
+> this project, the agent tried to look up the paper's own reported numbers. That is the answer
+> key: if it reads them, the run stops measuring anything. The previous operator denied that
+> request, and so should you.
+
+### 4.4 Then wait
+
+The AI now works on its own: it writes job scripts, submits them to the cluster, waits, reads the
+results, and fixes what fails. This takes hours. **You do not need to watch it**, beyond answering
+permission prompts.
+
+### 4.5 How to check it is really running
+
+Do not judge progress from the chat window. The connector keeps its own record, and that is what to
+look at. Two files appear in `agenticAI_with_GPUs\compute\` once work starts:
+
+> `[SCREENSHOT 12-audit-files.png: the compute folder, with audit.log and jobs.jsonl present]`
+
+**`jobs.jsonl`** has one line per submitted job: the job ID, the script, the partition and the GPU
+type requested.
+
+**`audit.log`** has one line per command, with a timestamp and a return code. Open it in Notepad.
+A healthy run reads top to bottom as a story: `push` sends the job script to the cluster, `submit`
+returns a job ID, `status` polls until it finishes, `logs` fetches the output, and `sacct` reads
+back what the job actually used.
+
+![audit.log in Notepad, from an earlier smoke run](docs/images_for_manual/13-audit-log.png)
+
+> **Read it, do not save it.** Opening the log in Notepad is safe and does not interrupt the AI,
+> which carries on writing to the file. But Notepad shows a frozen snapshot: it will not update as
+> new lines arrive, so close and reopen it to see progress. And **never press Ctrl+S** in it. That
+> writes the stale snapshot back over the file and erases everything the AI logged while you had it
+> open. That log is the run's record of what happened.
+
+Two things to look for:
+
+- **`rc=0`** at the end of each line means the command worked. Anything else is a failure worth
+  reading.
+- **A job ID** on the `submit` line (a number like `10871929`). If you have one, the work reached
+  the cluster, whatever the chat window says.
+
+---
+
+## Part 5: If you run out of quota
+
+Claude limits how much you can use in a rolling 5-hour window. If you hit that limit mid-run, the
+session stops.
+
+**Nothing on the cluster is lost.** The jobs keep running without you, and every job ID was written
+to a file at submission, so the work can be picked up again.
+
+You can see where you stand before it bites: the account panel shows the session usage as a
+percentage and when it resets, for example "Session (5hr) 16%, resets in 4h".
+
+### Wait for the reset, then continue the same session
+
+Do not start a fresh session. Continue the one that stopped, so the AI still knows what it had
+already done.
+
+- **Desktop app or VS Code:** reopen the session from the session list in the left panel.
+- **Command line:** `claude --continue` picks up the most recent session, or `claude --resume` lets
+  you choose which one.
+
+### Tell it to check the cluster before doing anything
+
+This is the part that matters. While you were locked out, the jobs kept going. Some will have
+finished. If the AI resumes and resubmits them, you pay for the same work twice out of a budget
+that is already capped.
+
+So when it comes back, send this first:
+
+```
+Before continuing, check the cluster for jobs already submitted and what state they are in.
+Do not resubmit anything that already ran.
+```
+
+The job IDs are in `agenticAI_with_GPUs\compute\jobs.jsonl`, and the connector can read their
+status back from the scheduler, so nothing depends on what the AI remembers.
+
+---
+
+## Part 6: Find your results
+
+When the run finishes you get **one image per target**, plus `RUN_REPORT.md` describing what
+happened.
+
+Each image plots **cumulative GPU-hours** along the bottom against **unique successes** up the
+side, with **one curve per method**. A method that found nothing stays on the chart as a flat line
+at zero, because "this method found nothing here" is a result.
+
+How many images you get follows the targets listed in `PROJECT.md`. As it stands that is **three**
+(TrkA, IFNAR2, VEGFA), with **five curves** on each, one per search method. The three baseline
+tools are deferred in this version of `PROJECT.md`, so they do not appear.
+
+> If `PROJECT.md` is later widened to the full benchmark, the same run produces one image for each
+> of its 19 targets, with eight curves once the baselines are included. The count always follows
+> the target list; nothing else changes.
+
+> `[SCREENSHOT 14-example-image.png: one image, opened]`
+
+---
+
+## If something goes wrong
+
+| Where it broke | Look here |
+|---|---|
+| SSH, keys, passwords | `RUNBOOK_hpc.md` section 6 |
+| Jobs stuck pending, or landing on the wrong GPU | `RUNBOOK_hpc.md` section 2 and 6 |
+| The AI stopped partway | Part 5 above |
+| Results missing or incomplete | Check the AI's last messages; it reports what failed |
+
+---
+
+*Written by Venkat Neelraj Nitta, 17 Oct 2026. Screenshots go in `docs/images_for_manual/`.*
