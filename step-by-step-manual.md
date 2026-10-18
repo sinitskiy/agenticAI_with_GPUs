@@ -120,13 +120,20 @@ Sign in when prompted.
 
 ![Claude Code signed in](docs/images_for_manual/07-claude-code-signed-in.png)
 
-#### B3. Open a new chat
+#### B3. Start with a clean memory
 
-Claude can carry notes between projects and chats. For this run it must not, or results from
-someone else's run can leak into yours and the output becomes meaningless.
+Claude Code keeps notes tied to the folder you run it in. There is no setting to switch this off;
+you control it by which folder and which session you use.
 
-In the Claude Code settings, turn off anything that shares memory or context across projects, and
-start this work in a **new, empty chat**.
+Two rules and one check:
+
+1. **Use the new workspace folder** from Part 2. A folder that has never been used has no notes.
+2. **Start a new session, not a resumed one.** Resuming carries the earlier conversation with it,
+   whatever folder you are in.
+3. **Type `/memory` in Claude Code** to see what has been loaded. It should be empty or show only
+   your own workspace. If it lists anything from another project, stop and sort that out first.
+
+Reference: [Claude Code memory](https://docs.claude.com/en/docs/claude-code/memory).
 
 ---
 
