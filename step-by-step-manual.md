@@ -15,9 +15,30 @@ Follow these steps in order. You do not need any AI or HPC background.
 You need three things. **If you are on this capstone, you already have all three** - they come with
 the course. Check them rather than requesting them.
 
-1. **An Explorer account.** Confirm yours works before going further; Part 2 will test it properly.
-   If you genuinely do not have one, request it at
-   [rc.northeastern.edu](https://rc.northeastern.edu). That can take a day, so do it first.
+1. **An Explorer account.** To check you have one, open PowerShell (Windows) or Terminal (macOS)
+   and run this, replacing `j.doe` with your NEU email prefix:
+
+   ```
+   ssh j.doe@login.explorer.northeastern.edu
+   ```
+
+   It asks for your **NEU password**. That is expected at this stage; there is no Duo prompt on
+   SSH. Nothing appears as you type the password, not even dots. That is normal; type it and press
+   Enter.
+
+   ![Checking for an Explorer account](docs/images_for_manual/01-explorer-check.png)
+
+   If you get a welcome banner and a prompt ending in `explorer-01`, `explorer-02` or similar, you
+   have an account. The number is just which login node you landed on and varies between logins.
+
+   ![Logged in to Explorer](docs/images_for_manual/02-explorer-logged-in.png)
+
+   Type `exit` to leave.
+
+   Only if it rejects you after the correct password do you need to request one, at
+   [rc.northeastern.edu](https://rc.northeastern.edu). The form asks for a PI or instructor
+   workspace: that is the course instructor, so check with them before submitting so it lands in
+   the right workspace. Requests can take a day, so do this first.
 2. **Membership in the Slurm account** for this project. If `sbatch` later rejects your jobs with
    `Invalid account`, this is what is missing; ask whoever administers the allocation.
 3. **A Claude subscription** with Claude Code access.
@@ -54,7 +75,7 @@ The starting screen shows four things worth knowing: your subscription tier (bot
 selected model and effort level (bottom right), the folder selector, which reads **"No folder"**
 until you set one, and the main input box.
 
-![Claude Code Desktop on first open](docs/images_for_manual/01-desktop-start.png)
+![Claude Code Desktop on first open](docs/images_for_manual/03-desktop-start.png)
 
 **A2. Make a working folder.** Click **New** (top left), then the **folder selector** (bottom), and
 create your workspace folder.
@@ -66,7 +87,7 @@ Use a short name with **no spaces**; use hyphens instead.
 
 Once set, the selector shows your folder instead of "No folder".
 
-![The folder selector, once a working folder is set](docs/images_for_manual/02-desktop-folder.png)
+![The folder selector, once a working folder is set](docs/images_for_manual/04-desktop-folder.png)
 
 > The folder name in this screenshot is from an earlier run and is exactly the kind to avoid: it
 > names the project. Use a neutral one.
@@ -82,7 +103,7 @@ Now skip to **Part 2**.
 Go to [code.visualstudio.com/download](https://code.visualstudio.com/download). The page detects
 your operating system and marks it **YOUR OS**. Click that button.
 
-![VS Code download page](docs/images_for_manual/03-vscode-download.png)
+![VS Code download page](docs/images_for_manual/05-vscode-download.png)
 
 Run the installer and accept the defaults.
 
@@ -93,11 +114,11 @@ Open VS Code → Extensions (the squares icon in the left bar) → search `Claud
 It is published by **Anthropic** and the identifier is `anthropic.claude-code`. If you see several
 results, check the publisher matches.
 
-![Claude Code extension in the marketplace](docs/images_for_manual/04-claude-code-extension.png)
+![Claude Code extension in the marketplace](docs/images_for_manual/06-claude-code-extension.png)
 
 Sign in when prompted.
 
-![Claude Code signed in](docs/images_for_manual/05-claude-code-signed-in.png)
+![Claude Code signed in](docs/images_for_manual/07-claude-code-signed-in.png)
 
 #### B3. Open a new chat
 
@@ -131,7 +152,7 @@ Write down its full path. You will need it twice in Part 3.
 
 Two ways. **If you have never used git, take route A.**
 
-![The connector repository](docs/images_for_manual/06-connector-repo.png)
+![The connector repository](docs/images_for_manual/08-connector-repo.png)
 
 **Route A: download a ZIP. No extra software.**
 
@@ -140,7 +161,7 @@ Two ways. **If you have never used git, take route A.**
 3. Unzip it **into your workspace folder**. You will get a folder called
    `agenticAI_with_GPUs-main`. Rename it to `agenticAI_with_GPUs`.
 
-> `[SCREENSHOT 07-download-zip.png: the green Code button open, with Download ZIP highlighted]`
+> `[SCREENSHOT 09-download-zip.png: the green Code button open, with Download ZIP highlighted]`
 
 **Route B: clone from inside VS Code. Keeps the version number.**
 
@@ -165,7 +186,7 @@ write down the date you downloaded it.
 2. Follow **section 5a** of the same runbook to set up `connector.py`. Stop when
    `python connector.py check` passes.
 
-> `[SCREENSHOT 08-ssh-works.png: terminal showing ssh explorer hostname returning explorer-01 with no password prompt]`
+> `[SCREENSHOT 10-ssh-works.png: terminal showing ssh explorer hostname returning explorer-01 with no password prompt]`
 
 If anything fails here, the runbook's section 6 is a troubleshooting table covering the common
 causes. Work through that before asking for help.
@@ -213,7 +234,7 @@ times and it is easy to miss one. Replace, near the top:
 
 Save and close Notepad when you are done (`Ctrl+S`).
 
-![AGENTS.md in Notepad, paths replaced](docs/images_for_manual/09-agents-md-edited.png)
+![AGENTS.md in Notepad, paths replaced](docs/images_for_manual/11-agents-md-edited.png)
 
 ### 3.2 Create the connector's config file
 
@@ -252,7 +273,7 @@ it does before going on.
 Mode. The extension reports *"untrusted workspaces are not supported"*. Click **Manage** on the
 banner, then **Trust**.
 
-![Route B only: trust the folder before continuing](docs/images_for_manual/10-folder-open-trust.png)
+![Route B only: trust the folder before continuing](docs/images_for_manual/12-folder-open-trust.png)
 
 ### 4.2 Send the prompt
 
@@ -270,7 +291,7 @@ run this AGENTS.md and PROJECT.md
 **The AI asks before running anything on your computer.** You will get a box naming the exact
 command it wants to run, with three choices:
 
-![A permission request, with the command it wants to run](docs/images_for_manual/11-permission-prompt.png)
+![A permission request, with the command it wants to run](docs/images_for_manual/13-permission-prompt.png)
 
 | Choice | When to use it |
 |---|---|
@@ -297,7 +318,7 @@ permission prompts.
 Do not judge progress from the chat window. The connector keeps its own record, and that is what to
 look at. Two files appear in `agenticAI_with_GPUs\compute\` once work starts:
 
-> `[SCREENSHOT 12-audit-files.png: the compute folder, with audit.log and jobs.jsonl present]`
+> `[SCREENSHOT 14-audit-files.png: the compute folder, with audit.log and jobs.jsonl present]`
 
 **`jobs.jsonl`** has one line per submitted job: the job ID, the script, the partition and the GPU
 type requested.
@@ -307,7 +328,7 @@ A healthy run reads top to bottom as a story: `push` sends the job script to the
 returns a job ID, `status` polls until it finishes, `logs` fetches the output, and `sacct` reads
 back what the job actually used.
 
-![audit.log in Notepad, from an earlier smoke run](docs/images_for_manual/13-audit-log.png)
+![audit.log in Notepad, from an earlier smoke run](docs/images_for_manual/15-audit-log.png)
 
 > **Read it, do not save it.** Opening the log in Notepad is safe and does not interrupt the AI,
 > which carries on writing to the file. But Notepad shows a frozen snapshot: it will not update as
@@ -379,7 +400,7 @@ tools are deferred in this version of `PROJECT.md`, so they do not appear.
 > of its 19 targets, with eight curves once the baselines are included. The count always follows
 > the target list; nothing else changes.
 
-> `[SCREENSHOT 14-example-image.png: one image, opened]`
+> `[SCREENSHOT 16-example-image.png: one image, opened]`
 
 ---
 
