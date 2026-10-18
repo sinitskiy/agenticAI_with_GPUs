@@ -10,41 +10,61 @@ Follow these steps in order. You do not need any AI or HPC background.
 
 ---
 
+## What is in this manual
+
+| | |
+|---|---|
+| [Before you start](#before-you-start) | the three things you need, and how to check them |
+| [Part 1: Set up Claude Code](#part-1-set-up-claude-code) | two routes: the Desktop app, or VS Code |
+| [Part 2: Get access to the GPUs](#part-2-get-access-to-the-gpus) | your workspace folder, the connector, your SSH key |
+| [Part 3: Get the two input files](#part-3-get-the-two-input-files) | download them, edit the paths, make the config file |
+| [Part 4: Run it](#part-4-run-it) | send the prompt, answer permission prompts, check it is running |
+| [Part 5: If you run out of quota](#part-5-if-you-run-out-of-quota) | how to resume without paying twice |
+| [Part 6: Find your results](#part-6-find-your-results) | what the output images show |
+| [If something goes wrong](#if-something-goes-wrong) | where to look, by symptom |
+
+Parts 1 to 3 are setup and take about 30 minutes. Part 4 onwards is the run itself.
+
+---
+
 ## Before you start
 
 You need three things. **If you are on this capstone, you already have all three** - they come with
 the course. Check them rather than requesting them.
 
-1. **An Explorer account.** To check you have one, open PowerShell (Windows) or Terminal (macOS)
-   and run this, replacing `j.doe` with your NEU email prefix:
-
-   ```
-   ssh j.doe@login.explorer.northeastern.edu
-   ```
-
-   It asks for your **NEU password**. That is expected at this stage; there is no Duo prompt on
-   SSH. Nothing appears as you type the password, not even dots. That is normal; type it and press
-   Enter.
-
-   ![Checking for an Explorer account](docs/images_for_manual/01-explorer-check.png)
-
-   If you get a welcome banner and a prompt ending in `explorer-01`, `explorer-02` or similar, you
-   have an account. The number is just which login node you landed on and varies between logins.
-
-   ![Logged in to Explorer](docs/images_for_manual/02-explorer-logged-in.png)
-
-   Type `exit` to leave.
-
-   Only if it rejects you after the correct password do you need to request one, at
-   [rc.northeastern.edu](https://rc.northeastern.edu). The form asks for a PI or instructor
-   workspace: that is the course instructor, so check with them before submitting so it lands in
-   the right workspace. Requests can take a day, so do this first.
+1. **An Explorer account.** Check yours with the test below.
 2. **Membership in the Slurm account** for this project. If `sbatch` later rejects your jobs with
    `Invalid account`, this is what is missing; ask whoever administers the allocation.
 3. **A Claude subscription** with Claude Code access.
 
 > Readers outside the course will need all three arranged first, and the two repositories in
 > Parts 2 and 3 are private, so access to those has to be granted too.
+
+### Check your Explorer account
+
+Open PowerShell (Windows) or Terminal (macOS) and run this, replacing `j.doe` with your NEU email
+prefix:
+
+```
+ssh j.doe@login.explorer.northeastern.edu
+```
+
+It asks for your **NEU password**. That is expected at this stage; there is no Duo prompt on SSH.
+Nothing appears as you type the password, not even dots. That is normal; type it and press Enter.
+
+![Checking for an Explorer account](docs/images_for_manual/01-explorer-check.png)
+
+If you get a welcome banner and a prompt ending in `explorer-01`, `explorer-02` or similar, you
+have an account. The number is just which login node you landed on and varies between logins.
+
+![Logged in to Explorer](docs/images_for_manual/02-explorer-logged-in.png)
+
+Type `exit` to leave.
+
+Only if it rejects you after the correct password do you need to request one, at
+[rc.northeastern.edu](https://rc.northeastern.edu). The form asks for a PI or instructor workspace:
+that is the course instructor, so check with them before submitting so it lands in the right
+workspace. Requests can take a day, so do this first.
 
 ---
 
