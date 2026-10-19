@@ -427,8 +427,6 @@ tools are deferred in this version of `PROJECT.md`, so they do not appear.
 > of its 19 targets, with eight curves once the baselines are included. The count always follows
 > the target list; nothing else changes.
 
-> `[SCREENSHOT 16-example-image.png: one image, opened]`
-
 ---
 
 ## If something goes wrong
