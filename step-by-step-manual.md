@@ -6,7 +6,7 @@ Follow these steps in order. You do not need any AI or HPC background.
 **What you end with:** one image per target, in a folder on your laptop. With the current
 `PROJECT.md` that is three images.
 
-**Time:** about 30 minutes of setup, then the run itself is mostly waiting.
+**Time:** about 30 minutes of setup, (the actual run is mostly waiting).
 
 ---
 
@@ -15,15 +15,15 @@ Follow these steps in order. You do not need any AI or HPC background.
 | | |
 |---|---|
 | [Before you start](#before-you-start) | the three things you need, and how to check them |
-| [Part 1: Set up Claude Code](#part-1-set-up-claude-code) | two routes: the Desktop app, or VS Code |
+| [Part 1: Set up Claude Code](#part-1-set-up-claude-code) | two routes: the Desktop app or VS Code |
 | [Part 2: Get access to the GPUs](#part-2-get-access-to-the-gpus) | your workspace folder, the connector, your SSH key |
 | [Part 3: Get the two input files](#part-3-get-the-two-input-files) | download them, edit the paths, make the config file |
-| [Part 4: Run it](#part-4-run-it) | send the prompt, answer permission prompts, check it is running |
+| [Part 4: Run it](#part-4-run-it) | send the prompt, answer permission prompts, check if it is running |
 | [Part 5: If you run out of quota](#part-5-if-you-run-out-of-quota) | how to resume without paying twice |
 | [Part 6: Find your results](#part-6-find-your-results) | what the output images show |
 | [If something goes wrong](#if-something-goes-wrong) | where to look, by symptom |
 
-Parts 1 to 3 are setup and take about 30 minutes. Part 4 onwards is the run itself.
+Parts 1-3 are the setup and take about 30 minutes. Part 4 onwards is the run itself.
 
 ---
 
@@ -34,7 +34,7 @@ the course. Check them rather than requesting them.
 
 1. **An Explorer account.** Check yours with the test below.
 2. **Membership in the Slurm account** for this project. If `sbatch` later rejects your jobs with
-   `Invalid account`, this is what is missing; ask whoever administers the allocation.
+   `Invalid account`, this is what is missing; ask administrator for the allocation.
 3. **A Claude subscription** with Claude Code access.
 
 > Readers outside the course will need all three arranged first, and the two repositories in
@@ -42,7 +42,7 @@ the course. Check them rather than requesting them.
 
 ### Check your Explorer account
 
-Open PowerShell (Windows) or Terminal (macOS) and run this, replacing `j.doe` with your NEU email
+Open PowerShell (Windows) or Terminal (macOS) and run this command, replacing `j.doe` with your NEU email
 prefix:
 
 ```
@@ -70,14 +70,14 @@ workspace. Requests can take a day, so do this first.
 
 ## Part 1: Set up Claude Code
 
-There are two ways to run Claude Code. **Route A is shorter. Take it unless you already use
+There are two ways to run Claude Code. **Route A is shorter. Use Route A unless you already use
 VS Code.** The rest of this manual works the same either way.
 
 | | Route A: Desktop app | Route B: VS Code |
 |---|---|---|
 | Installs needed | one app | VS Code, then an extension |
 | Choosing a working folder | built into the app | File → Open Folder |
-| Extra step that catches people out | none | VS Code opens folders in Restricted Mode, which silently blocks Claude Code |
+| Extra step where people often make mistakes | none | VS Code opens folders in Restricted Mode, which silently blocks Claude Code |
 
 ---
 
@@ -226,14 +226,14 @@ The AI is given exactly two input files. Everything else in the workspace is the
 
 Download **only** `AGENTS.md` and `PROJECT.md` from
 [reproducing_Complexa_paper_Fall2026](https://github.com/sinitskiy/reproducing_Complexa_paper_Fall2026)
-and put them in your workspace folder, beside `agenticAI_with_GPUs`. Do **not** clone the whole
+and put them in your workspace folder, alongside `agenticAI_with_GPUs`. Do **not** clone the whole
 repository.
 
 The repository looks like this. **Do not download the folders.** `analysis/`, `findings/`,
 `protocol/`, `plans/` and the rest hold results, evaluation protocols and notes from previous runs.
 Any of them tells the AI the answer in advance.
 
-**Then check your folder contains nothing but those two files and the connector.** In particular,
+**Then check that your folder contains nothing but those two files and the connector.** In particular,
 make sure there is no copy of:
 
 - the reference paper
@@ -256,7 +256,7 @@ times and it is easy to miss one. Replace, near the top:
 | Replace | With |
 |---|---|
 | `C:\Users\a.sinitskiy\agenticAI_runs\2026-10-09-opus5` | the full path to **your** `hw6-run` folder |
-| the POSIX form on the next line, `/c/Users/a.sinitskiy/...` | the same path, POSIX style |
+| the POSIX form on the next line, `/c/Users/a.sinitskiy/...` | the same path, POSIX format |
 | `C:\Users\a.sinitskiy\VSCodeProjects\agenticAI_with_GPUs\` | your workspace path + `\agenticAI_with_GPUs\` (it appears three times) |
 
 Save and close Notepad when you are done (`Ctrl+S`).
@@ -290,7 +290,7 @@ not for you.
 
 ## Part 4: Run it
 
-### 4.1 Point Claude Code at your workspace
+### 4.1 Open Claude Code in your workspace
 
 **Route A (Desktop):** already done in step A2: the folder selector shows your folder. Check that
 it does before going on.
@@ -334,7 +334,7 @@ software, or talk to the cluster, all of which are expected.
 > key: if it reads them, the run stops measuring anything. The previous operator denied that
 > request, and so should you.
 
-### 4.4 Then wait
+### 4.4 Wait for results
 
 The AI now works on its own: it writes job scripts, submits them to the cluster, waits, reads the
 results, and fixes what fails. This takes hours. **You do not need to watch it**, beyond answering
@@ -435,7 +435,7 @@ tools are deferred in this version of `PROJECT.md`, so they do not appear.
 |---|---|
 | SSH, keys, passwords | `RUNBOOK_hpc.md` section 6 |
 | Jobs stuck pending, or landing on the wrong GPU | `RUNBOOK_hpc.md` section 2 and 6 |
-| The AI stopped partway | Part 5 above |
+| The AI stopped prematurely | Part 5 above |
 | Results missing or incomplete | Check the AI's last messages; it reports what failed |
 
 ---
