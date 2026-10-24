@@ -104,6 +104,7 @@ Use a short name with **no spaces**; use hyphens instead.
 
 > **Choose a neutral name.** The folder name is visible to the AI and it might use it as a clue.
 > Avoid anything naming the method or the paper.
+> Make sure this folder is on Local Disk C: as cloud storage such as OneDrive will render it unusable.
 
 Once set, the selector shows your folder instead of "No folder".
 
