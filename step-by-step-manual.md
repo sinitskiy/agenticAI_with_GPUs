@@ -313,10 +313,10 @@ banner, then **Trust**.
 **Route A (Desktop):** the two `.md` files are already in the selected folder, so the AI can read
 them. Type this into the input box and press Enter:
 
-**Route B (VS Code):** attach both `AGENTS.md` and `PROJECT.md` to the chat first, then send:
+**Route B (VS Code):** attach both `AGENTS.md` and `PROJECT.md` to the chat (@ FILENAME(S), drag and drop, or ask Claude to run the file (see image below)):
 
 ```
-run this AGENTS.md and PROJECT.md
+run AGENTS.md and PROJECT.md
 ```
 
 ### 4.3 What you will see: permission prompts
