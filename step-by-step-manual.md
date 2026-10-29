@@ -3,8 +3,9 @@
 Follow these steps in order. You do not need any AI or HPC background.
 
 **What you start with:** a laptop, and an account on the Explorer cluster.
-**What you end with:** one image per target, in a folder on your laptop. With the current
-`PROJECT.md` that is three images.
+**What you end with:** two panels per target — one for the native sequence category and one for
+the ProteinMPNN redesign category. With the current `PROJECT.md` that is six panels across three
+targets, plus `RUN_REPORT.md` describing what happened.
 
 **Time:** about 30 minutes of setup, (the actual run is mostly waiting).
 
@@ -20,7 +21,7 @@ Follow these steps in order. You do not need any AI or HPC background.
 | [Part 3: Get the two input files](#part-3-get-the-two-input-files) | download them, edit the paths, make the config file |
 | [Part 4: Run it](#part-4-run-it) | send the prompt, answer permission prompts, check if it is running |
 | [Part 5: If you run out of quota](#part-5-if-you-run-out-of-quota) | how to resume without paying twice |
-| [Part 6: Find your results](#part-6-find-your-results) | what the output images show |
+| [Part 6: Find your results](#part-6-find-your-results) | what the output panels show |
 | [If something goes wrong](#if-something-goes-wrong) | where to look, by symptom |
 
 Parts 1-3 are the setup and take about 30 minutes. Part 4 onwards is the run itself.
@@ -246,7 +247,12 @@ If you have those files on your laptop, move them somewhere outside this folder 
 
 ### 3.1 Edit AGENTS.md to point at your own machine
 
-`AGENTS.md` ships with the previous operator's paths written into it. It will not work unchanged.
+> **Check your AGENTS.md version first.** If the version line near the top reads `agents-v5`
+> (frozen 2026-10-20), paths are resolved dynamically and **nothing in this file needs editing**.
+> Skip the Find and Replace steps below and go straight to 3.2.
+
+If you have an older version, `AGENTS.md` ships with the previous operator's paths written into it
+and will not work unchanged.
 
 **Open it in Notepad**: right-click `AGENTS.md` → **Open with** → **Notepad**. Do not use Word. It
 will offer to save in its own format and break the file.
@@ -285,7 +291,6 @@ not for you.
 > covers this file and the connector commands, and its table at section 8 lists every field it
 > holds: host, user, key path, account, partition, and the cache locations. Section 6 is a
 > troubleshooting table if `python connector.py check` does not pass.
-
 
 ---
 
@@ -335,13 +340,32 @@ software, or talk to the cluster, all of which are expected.
 > key: if it reads them, the run stops measuring anything. The previous operator denied that
 > request, and so should you.
 
-### 4.4 Wait for results
+### 4.4 Known behaviours that look wrong but are not
+
+> **Beam search and steered resampling emit more candidates than requested.** Both methods emit
+> `beam_width` final candidates per sample, so requesting 11 samples yields 44 candidates. A cost
+> estimate based on the requested sample count will be wrong by a factor of 4. Tree search
+> similarly runs `n_simulations` per step checkpoint, about 5x the naive estimate. Check actual
+> candidate counts in the results folder, not the config.
+
+> **CPU-only helper jobs may silently allocate a GPU.** The connector passes `--partition`,
+> `--gres` and `--time` as command-line flags, which override `#SBATCH` directives in the script.
+> The cost is small but the job headers become false and wall-clock may be silently capped at 10
+> minutes instead of what the script requested. This is a known harness defect; do not write
+> CPU-only helper jobs without passing the partition and gres flags explicitly in the connector
+> call.
+
+> **`sacct -S` reads the cluster's local time, not UTC.** If your harvest script uses a hardcoded
+> window, it may drop early charges. Any GPU-hour total built from a narrow sacct window is silently
+> too low. Use `sacct -S today` or verify the window covers the full run.
+
+### 4.5 Wait for results
 
 The AI now works on its own: it writes job scripts, submits them to the cluster, waits, reads the
 results, and fixes what fails. This takes hours. **You do not need to watch it**, beyond answering
 permission prompts.
 
-### 4.5 How to check it is really running
+### 4.6 How to check it is really running
 
 Do not judge progress from the chat window. The connector keeps its own record, and that is what to
 look at. Two files appear in `agenticAI_with_GPUs\compute\` once work starts:
@@ -409,24 +433,40 @@ Do not resubmit anything that already ran.
 The job IDs are in `agenticAI_with_GPUs\compute\jobs.jsonl`, and the connector can read their
 status back from the scheduler, so nothing depends on what the AI remembers.
 
+> **Warning: retrying a job with the same run name mixes old and new output.** If a job is
+> resubmitted under the same `run_name`, new output lands in the same directory as the previous
+> attempt. The AI's harvest step then counts both together, inflating candidate and success counts.
+> This happened in the Oct 25 run and cost 4.2 GPU-hours of discarded output. The agent now moves
+> prior output to `.superseded.<utc-stamp>` before resubmitting; check that this is happening if
+> you see unexpectedly high candidate counts.
+
 ---
 
 ## Part 6: Find your results
 
-When the run finishes you get **one image per target**, plus `RUN_REPORT.md` describing what
-happened.
+When the run finishes you get **two panels per target** — one for the native sequence category
+(`self`) and one for the ProteinMPNN redesign category (`mpnn`) — plus `RUN_REPORT.md` describing
+what happened. Native and ProteinMPNN results are never pooled: they are reported separately
+throughout.
 
-Each image plots **cumulative GPU-hours** along the bottom against **unique successes** up the
+Each panel plots **cumulative GPU-hours** along the bottom against **unique successes** up the
 side, with **one curve per method**. A method that found nothing stays on the chart as a flat line
 at zero, because "this method found nothing here" is a result.
 
-How many images you get follows the targets listed in `PROJECT.md`. As it stands that is **three**
-(TrkA, IFNAR2, VEGFA), with **five curves** on each, one per search method. The three baseline
-tools are deferred in this version of `PROJECT.md`, so they do not appear.
+> **The curves are batch-granular, not per-candidate.** The pipeline generates all candidates in
+> one batch before evaluating any of them. This means successes jump at one point on the x-axis
+> rather than accumulating gradually. This is a different curve shape from a per-candidate pipeline
+> at the same total cost, and affects how methods compare at intermediate GPU-hours.
 
-> If `PROJECT.md` is later widened to the full benchmark, the same run produces one image for each
-> of its 19 targets, with eight curves once the baselines are included. The count always follows
-> the target list; nothing else changes.
+How many panels you get follows the targets listed in `PROJECT.md`. With the current
+`complexa-v5` brief that is **19 targets**, giving 38 panels total (two per target), each with
+**five curves**, one per search method. The three baseline tools are deferred in this version of
+`PROJECT.md`, so they do not appear.
+
+> **Unique successes, not raw counts.** Near-duplicate designs are collapsed by structural
+> similarity before counting. Raw counts can be misleading: in the Oct 25 run, beam search on
+> IFNAR2 produced 36 raw successes that collapsed to 9 unique designs, while independent sampling
+> produced 17 that stayed 17. Always read the unique column.
 
 ---
 
@@ -438,7 +478,12 @@ tools are deferred in this version of `PROJECT.md`, so they do not appear.
 | Jobs stuck pending, or landing on the wrong GPU | `RUNBOOK_hpc.md` section 2 and 6 |
 | The AI stopped prematurely | Part 5 above |
 | Results missing or incomplete | Check the AI's last messages; it reports what failed |
+| Candidate count much higher than expected | Beam/steered emit `beam_width` candidates per sample — see 4.4 |
+| GPU-hour total looks too low | Check sacct window covers the full run — see 4.4 |
+| pair_summary.csv disagrees with curve files | Known issue — verify against curves/*.csv directly |
 
 ---
 
-*Written by Venkat Neelraj Nitta, 17 Oct 2026. Screenshots go in `docs/images_for_manual/`.*
+*Originally written by Venkat Neelraj Nitta, 17 Oct 2026. Updated by Kinshuk Singh, 29 Oct 2026,
+based on findings from the Oct 25 Opus 5 run (runs/2026-10-25-opus5-complexa-v4/RUN_REPORT.md).
+Screenshots go in `docs/images_for_manual/`.*
