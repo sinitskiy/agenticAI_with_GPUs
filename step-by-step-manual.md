@@ -89,8 +89,8 @@ VS Code.** The rest of this manual works the same either way.
 > That document covers the desktop app in more depth, including what the agent's permission
 > prompts look like and a worked example of an information-leakage incident.
 
-**A1. Install and open it.** Download Claude Code Desktop from Anthropic's official site for your
-operating system, install, and open it.
+**A1. Install and open Claude Code Desktop app.** Download it from Anthropic's official site for your
+operating system, and then install and open it.
 
 The starting screen shows four things worth knowing: your subscription tier (bottom left), the
 selected model and effort level (bottom right), the folder selector, which reads **"No folder"**
@@ -185,12 +185,16 @@ Two ways. **If you have never used git, take route A.**
 
 **Route A: download a ZIP. No extra software.**
 
-1. Open [the repository](https://github.com/sinitskiy/agenticAI_with_GPUs) and sign in to GitHub.
-2. Click the green **Code** button, then **Download ZIP**.
+1. Sign into GitHub and open [the repository](https://github.com/sinitskiy/agenticAI_with_GPUs).
+2. Click the green **Code** button, then look for the **Download ZIP** option.
 3. Unzip it **into your workspace folder**. You will get a folder called
    `agenticAI_with_GPUs-main`. Rename it to `agenticAI_with_GPUs`.
 
 > `[SCREENSHOT 09-download-zip.png: the green Code button open, with Download ZIP highlighted]`
+
+> To extract a zip file into a specific folder, you first click the downloaded zip file to open it.
+> Then, click 'Extract All' on the menu that pops up.
+> Next, a window showing a file path will show up, click 'Browse' and then choose desired file path.
 
 **Route B: clone from inside VS Code. Keeps the version number.**
 
