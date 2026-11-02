@@ -20,7 +20,9 @@ You need:
   `sbatch` will reject your jobs.
 - A terminal: **PowerShell** on Windows, **Terminal** on macOS.
 
-Everything below assumes you replace `<USER>` with your own Explorer username.
+Everything below assumes you replace `<USER>` with your own Explorer username. That is the part
+of your email **before** the `@` — `j.doe`, not `j.doe@northeastern.edu`. With the full email,
+`ssh` tries to log in as the wrong user.
 
 ### What is Explorer, in one paragraph
 
@@ -129,7 +131,10 @@ ssh-copy-id -i ~/.ssh/id_ed25519_explorer.pub \
 
 ### 1c. Make it convenient (optional but recommended)
 
-Create `~/.ssh/config` (Windows: `C:\Users\<you>\.ssh\config`, no extension):
+This step creates a **file** called `~/.ssh/config` (Windows: `C:\Users\<you>\.ssh\config`, no
+extension). The block below is that file's contents. **It is not a command — do not paste it into
+your terminal.** PowerShell will try to run each line and print a screen of red errors (`Get-Host`,
+`sethostname`, `The term 'User' is not recognized`). Nothing is harmed, but no file is created.
 
 ```sshconfig
 Host explorer
@@ -138,6 +143,43 @@ Host explorer
     IdentityFile ~/.ssh/id_ed25519_explorer
     ServerAliveInterval 60
 ```
+
+To create it, use **one** of these:
+
+<table>
+<tr><th>Windows (PowerShell)</th><th>macOS / Linux</th></tr>
+<tr><td>
+
+```powershell
+@"
+Host explorer
+    HostName login.explorer.northeastern.edu
+    User <USER>
+    IdentityFile ~/.ssh/id_ed25519_explorer
+    ServerAliveInterval 60
+"@ | Add-Content -Encoding ascii "$env:USERPROFILE\.ssh\config"
+```
+
+</td><td>
+
+```bash
+cat >> ~/.ssh/config <<'EOF'
+Host explorer
+    HostName login.explorer.northeastern.edu
+    User <USER>
+    IdentityFile ~/.ssh/id_ed25519_explorer
+    ServerAliveInterval 60
+EOF
+```
+
+</td></tr>
+</table>
+
+Both **append**, so an existing config is kept. Paste the whole block at once, including the first
+and last lines. Or by hand: `notepad "$env:USERPROFILE\.ssh\config"` (Windows; in the Save dialog
+set **Save as type: All Files** so Notepad does not add `.txt`), or `nano ~/.ssh/config`.
+
+Check it: `Get-Content "$env:USERPROFILE\.ssh\config"` (Windows) or `cat ~/.ssh/config`.
 
 macOS/Linux users can add two more lines that Windows does **not** support — they reuse one
 connection for every subsequent command, which is noticeably faster:
@@ -156,8 +198,10 @@ Now `ssh explorer` is all you need.
 ssh explorer hostname
 ```
 
-**Expected: `explorer-01`, printed instantly, with no password prompt.** That silence is the whole
-point. If it still asks for a password, see [§6 Troubleshooting](#6-troubleshooting).
+**Expected: `explorer-01`, `explorer-02` or similar, printed instantly, with no password prompt.**
+`login.explorer.northeastern.edu` hands you to whichever login node is free, so the number can
+change between connections — any of them is a pass. They share your home directory and keys. The
+silence is the whole point. If it still asks for a password, see [§6 Troubleshooting](#6-troubleshooting).
 
 ---
 
@@ -378,6 +422,14 @@ on SSH**. (If Duo were enforced, Windows users would be stuck: Windows OpenSSH h
 `ControlMaster` support to amortise one login across many commands. Mac users could use
 `ControlMaster`.)
 
+**The key must be on the machine where the agent runs.** If the agent runs in a GitHub Codespace,
+a dev container, WSL or a remote VM, that is a separate machine: it cannot see the `.ssh` folder
+on your laptop. Repeat §1a–1b **in a terminal inside it** (the prompt shows a Linux path such as
+`/workspaces/...`, not `PS C:\>`), then check with
+`ssh -i ~/.ssh/id_ed25519_explorer <USER>@login.explorer.northeastern.edu hostname`. Run these
+yourself, not through the agent — `ssh-copy-id` asks for your NEU password. A Codespace that is
+deleted or rebuilt loses the key; repeat the steps.
+
 **Golden rule:** write every job ID to a file at submission time.
 
 ```bash
@@ -438,6 +490,9 @@ your laptop sleeps or a session ends mid-queue, a later run recovers everything 
 | Still prompts for password | Key not installed, or wrong permissions | Run §1b again. Check: `ssh <USER>@host "ls -ld ~ ~/.ssh ~/.ssh/authorized_keys"` — you need `700` on `~/.ssh` and `600` on `authorized_keys`; `sshd` silently refuses anything looser |
 | `authorized_keys` is 1 byte | The key text came through empty | Use the **pipe** form in §1b, not a shell variable |
 | Key looks right but is rejected | Windows CRLF line endings | `ssh <USER>@host "tr -d '\r' < ~/.ssh/authorized_keys > /tmp/ak && mv /tmp/ak ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"` |
+| `Could not resolve hostname explorer: No such host is known` | `~/.ssh/config` was never created — usually because §1c's block was pasted into the terminal instead of saved as a file | Redo §1c with the create-file command, then `ssh explorer hostname` |
+| Red `Get-Host` / `sethostname` / `The term 'User' is not recognized` errors | §1c's block was pasted into PowerShell | Harmless. Redo §1c with the create-file command |
+| `connector.py check`: `SSH key not found` | The key is not on the machine running the connector (e.g. the agent runs in a Codespace or container) | Repeat §1a–1b inside that machine — see §5 |
 | Diagnose auth in detail | — | `ssh -v -o BatchMode=yes -o PreferredAuthentications=publickey explorer hostname` — look for `Offering public key` followed by rejection |
 | `sbatch: error: Batch script contains DOS line breaks` | A Windows-authored script reached the cluster with CRLF | `connector.py submit` strips this automatically. By hand: `tr -d '
 ' < script > script.unix` |
