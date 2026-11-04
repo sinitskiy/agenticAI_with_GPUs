@@ -18,7 +18,7 @@ targets, plus `RUN_REPORT.md` describing what happened.
 | [Before you start](#before-you-start) | the three things you need, and how to check them |
 | [Part 1: Set up Claude Code](#part-1-set-up-claude-code) | two routes: the Desktop app or VS Code |
 | [Part 2: Get access to the GPUs](#part-2-get-access-to-the-gpus) | your workspace folder, the connector, your SSH key |
-| [Part 3: Get the two input files](#part-3-get-the-two-input-files) | download them, edit the paths, make the config file |
+| [Part 3: Get the two input files](#part-3-get-the-two-input-files) | download them, make the config file |
 | [Part 4: Run it](#part-4-run-it) | send the prompt, answer permission prompts, check if it is running |
 | [Part 5: If you run out of quota](#part-5-if-you-run-out-of-quota) | how to resume without paying twice |
 | [Part 6: Find your results](#part-6-find-your-results) | what the output panels show |
@@ -175,8 +175,6 @@ hw6-run\                     <- your workspace; the AI writes only inside this
 └── PROJECT.md                    <- Part 3
 ```
 
-Write down its full path. You will need it twice in Part 3.
-
 ### 2.1 Get the connector onto your laptop
 
 Two ways. **If you have never used git, take route A.**
@@ -210,16 +208,24 @@ write down the date you downloaded it.
 ### 2.2 Set up the key and the connector
 
 1. Follow **[`compute/RUNBOOK_hpc.md`](https://github.com/sinitskiy/agenticAI_with_GPUs/blob/main/compute/RUNBOOK_hpc.md)
-   section 1** to set up your SSH key. Stop when `ssh explorer hostname` prints `explorer-01`
-   without asking for a password.
+   section 1** to set up your SSH key. Stop when `ssh explorer hostname` prints `explorer-01`,
+   `explorer-02` or similar, without asking for a password.
 
    > Windows users: do not skip the `tr -d '\r'` in the command. Without it the key silently
    > fails and the error message tells you nothing.
 
+   > **Step 1c creates a file; it is not a command.** Do not paste the `Host explorer` block into
+   > PowerShell. If you did and got a screen of red errors, nothing is broken: use the create-file
+   > command in step 1c instead.
+
+   > **Set up the key on the machine the AI will run on.** If you run Claude in a GitHub
+   > Codespace or a dev container rather than directly on your laptop, that is a separate machine
+   > and needs its own key. Repeat steps 1a–1b in a terminal inside it (runbook section 5).
+
 2. Follow **section 5a** of the same runbook to set up `connector.py`. Stop when
    `python connector.py check` passes.
 
-> `[SCREENSHOT 10-ssh-works.png: terminal showing ssh explorer hostname returning explorer-01 with no password prompt]`
+> `[SCREENSHOT 10-ssh-works.png: terminal showing ssh explorer hostname returning explorer-01 (or another explorer-0N) with no password prompt]`
 
 If anything fails here, the runbook's section 6 is a troubleshooting table covering the common
 causes. Work through that before asking for help.
@@ -235,6 +241,8 @@ Download **only** `AGENTS.md` and `PROJECT.md` from
 and put them in your workspace folder, alongside `agenticAI_with_GPUs`. Do **not** clone the whole
 repository.
 
+**Do not edit either file.** `AGENTS.md` works out its own paths
+
 The repository looks like this. **Do not download the folders.** `analysis/`, `findings/`,
 `protocol/`, `plans/` and the rest hold results, evaluation protocols and notes from previous runs.
 Any of them tells the AI the answer in advance.
@@ -249,32 +257,7 @@ make sure there is no copy of:
 Anything in that list tells the AI the answer in advance, and the run no longer measures anything.
 If you have those files on your laptop, move them somewhere outside this folder now.
 
-### 3.1 Edit AGENTS.md to point at your own machine
-
-> **Check your AGENTS.md version first.** If the version line near the top reads `agents-v5`
-> (frozen 2026-10-20), paths are resolved dynamically and **nothing in this file needs editing**.
-> Skip the Find and Replace steps below and go straight to 3.2.
-
-If you have an older version, `AGENTS.md` ships with the previous operator's paths written into it
-and will not work unchanged.
-
-**Open it in Notepad**: right-click `AGENTS.md` → **Open with** → **Notepad**. Do not use Word. It
-will offer to save in its own format and break the file.
-
-Use **Find and Replace** (`Ctrl+H`) rather than editing by hand; one of these paths appears three
-times and it is easy to miss one. Replace, near the top:
-
-| Replace | With |
-|---|---|
-| `C:\Users\a.sinitskiy\agenticAI_runs\2026-10-09-opus5` | the full path to **your** `hw6-run` folder |
-| the POSIX form on the next line, `/c/Users/a.sinitskiy/...` | the same path, POSIX format |
-| `C:\Users\a.sinitskiy\VSCodeProjects\agenticAI_with_GPUs\` | your workspace path + `\agenticAI_with_GPUs\` (it appears three times) |
-
-Save and close Notepad when you are done (`Ctrl+S`).
-
-![AGENTS.md in Notepad, paths replaced](docs/images_for_manual/11-agents-md-edited.png)
-
-### 3.2 Create the connector's config file
+### 3.1 Create the connector's config file
 
 The connector needs a settings file that is **not** included in the download. Make it by copying
 the example, in File Explorer:
@@ -287,9 +270,6 @@ the example, in File Explorer:
 
 > Windows hides file extensions by default, which makes this step confusing. In File Explorer turn
 > on **View → Show → File name extensions** first, so you can see what you are renaming.
-
-`AGENTS.md` states this config "is already filled in". That was true for the previous operator,
-not for you.
 
 > **For more detail, see the runbook.** `agenticAI_with_GPUs/compute/RUNBOOK_hpc.md` section 5a
 > covers this file and the connector commands, and its table at section 8 lists every field it
