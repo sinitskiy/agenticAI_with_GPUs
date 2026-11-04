@@ -22,7 +22,17 @@ You need:
 
 Everything below assumes you replace `<USER>` with your own Explorer username. That is the part
 of your email **before** the `@` — `j.doe`, not `j.doe@northeastern.edu`. With the full email,
-`ssh` tries to log in as the wrong user.
+`ssh` tries to log in as the wrong user. Replace the angle brackets too: `j.doe`, not `<j.doe>`.
+
+Where `<USER>` appears, and whether it has to be exact (examples for user `j.doe`):
+
+| Where | Must be your real username? | Example |
+|---|---|---|
+| §1a, the key label `-C "explorer-<USER>"` | **No** — just a label, any text works | `-C "explorer-j.doe"`, or `-C "explorer-laptop"` |
+| §1b, §1d, §5, §6, `<USER>@login.explorer.northeastern.edu` | **Yes**, exactly | `ssh j.doe@login.explorer.northeastern.edu` |
+| §1c, `User <USER>` in `~/.ssh/config` | **Yes**, exactly | `User j.doe` |
+| §5a, `"user"` in `connector_config.json` | **Yes**, exactly | `"user": "j.doe"` |
+| §2, `/home/<USER>`, `/scratch/<USER>` | It is your username; on the cluster `$USER` fills it in for you | `/scratch/j.doe` |
 
 ### What is Explorer, in one paragraph
 
@@ -70,6 +80,13 @@ ssh-keygen -t ed25519 -C "explorer-<USER>" \
 </td></tr>
 </table>
 
+Example for user `j.doe` (Windows; the text after `-C` is only a label, so any name works):
+
+```powershell
+ssh-keygen -t ed25519 -C "explorer-j.doe" `
+  -f "$env:USERPROFILE\.ssh\id_ed25519_explorer"
+```
+
 **When prompted for a passphrase, press Enter twice** (leaving it empty). See
 [§7 Security](#7-security-and-revocation) for when you'd want one instead.
 
@@ -80,6 +97,12 @@ What the flags mean:
 | `-t ed25519` | Key algorithm. Modern, short, fast. |
 | `-C "..."` | A **comment** — just a label. It has no effect on authentication; it's how you'll recognise the key later when revoking it. |
 | `-f <path>` | Where to write it. A custom name keeps this key separate from any GitHub key you may add later. |
+
+What a successful run looks like, for a real user `nitta.v` on Windows (only the Windows folder
+name is greyed out). You will see your own username, fingerprint and picture. The
+`Overwrite (y/n)?` line only appears if you already had a key with this name:
+
+![ssh-keygen output on Windows](images/01a-ssh-keygen.png)
 
 This creates **two** files:
 
@@ -109,6 +132,23 @@ ssh-copy-id -i ~/.ssh/id_ed25519_explorer.pub \
 
 </td></tr>
 </table>
+
+Example for user `j.doe` (Windows). Here the username **must** be exact:
+
+```powershell
+Get-Content "$env:USERPROFILE\.ssh\id_ed25519_explorer.pub" |
+  ssh j.doe@login.explorer.northeastern.edu `
+  "mkdir -p ~/.ssh && chmod 700 ~/.ssh && tr -d '\r' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && echo INSTALLED"
+```
+
+It should print `INSTALLED` after you type your NEU password (here for user `nitta.v`; type
+your own username where it says `nitta.v`):
+
+![Installing the public key on Explorer from PowerShell](images/01b-install-key.png)
+
+If you get `kex_exchange_identification: read: Connection reset` instead, the server dropped the
+connection before asking for a password. This often follows several failed password attempts in a
+short time; wait a few minutes and try again. See §6.
 
 > **Windows users:** that `tr -d '\r'` is not decoration. Windows ends lines with CRLF; a stray
 > carriage return inside `authorized_keys` silently breaks the key and the error message gives you
@@ -175,11 +215,25 @@ EOF
 </td></tr>
 </table>
 
+Replace `<USER>` in the `User` line before you paste: for user `j.doe` that line reads
+`    User j.doe`. Everything else stays exactly as written.
+
 Both **append**, so an existing config is kept. Paste the whole block at once, including the first
 and last lines. Or by hand: `notepad "$env:USERPROFILE\.ssh\config"` (Windows; in the Save dialog
 set **Save as type: All Files** so Notepad does not add `.txt`), or `nano ~/.ssh/config`.
 
+What it looks like on Windows for user `nitta.v` — note `User nitta.v`, with no angle brackets.
+Pasting prints nothing back; that is success:
+
+![Creating ~/.ssh/config from PowerShell](images/01c-ssh-config.png)
+
 Check it: `Get-Content "$env:USERPROFILE\.ssh\config"` (Windows) or `cat ~/.ssh/config`.
+
+> **There must be exactly one `Host explorer` block.** `ssh` uses the **first** one it finds and
+> ignores the rest. If an earlier attempt left a block with the literal text `User <USER>`, or a
+> wrong username, the corrected block you add below it is never read — and `ssh explorer` asks
+> for `<USER>@login.explorer.northeastern.edu's password`. If `Get-Content` shows more than one
+> `Host explorer` block, open the file in Notepad, delete all but the correct one, and save.
 
 macOS/Linux users can add two more lines that Windows does **not** support — they reuse one
 connection for every subsequent command, which is noticeably faster:
@@ -490,6 +544,8 @@ your laptop sleeps or a session ends mid-queue, a later run recovers everything 
 | Still prompts for password | Key not installed, or wrong permissions | Run §1b again. Check: `ssh <USER>@host "ls -ld ~ ~/.ssh ~/.ssh/authorized_keys"` — you need `700` on `~/.ssh` and `600` on `authorized_keys`; `sshd` silently refuses anything looser |
 | `authorized_keys` is 1 byte | The key text came through empty | Use the **pipe** form in §1b, not a shell variable |
 | Key looks right but is rejected | Windows CRLF line endings | `ssh <USER>@host "tr -d '\r' < ~/.ssh/authorized_keys > /tmp/ak && mv /tmp/ak ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"` |
+| `ssh explorer` asks for `<USER>@login...'s password` (literal `<USER>`), or for the wrong username | `~/.ssh/config` has more than one `Host explorer` block, and the first one is a stale copy. `ssh` reads only the first | Keep exactly one block with your real username — see the note at the end of §1c |
+| `kex_exchange_identification: read: Connection reset` / `Connection reset by ... port 22` | The server closed the connection before authentication. Commonly follows a burst of failed password attempts | Wait a few minutes and retry. Test with `ssh -v <USER>@login.explorer.northeastern.edu hostname`. If it persists, contact Research Computing |
 | `Could not resolve hostname explorer: No such host is known` | `~/.ssh/config` was never created — usually because §1c's block was pasted into the terminal instead of saved as a file | Redo §1c with the create-file command, then `ssh explorer hostname` |
 | Red `Get-Host` / `sethostname` / `The term 'User' is not recognized` errors | §1c's block was pasted into PowerShell | Harmless. Redo §1c with the create-file command |
 | `connector.py check`: `SSH key not found` | The key is not on the machine running the connector (e.g. the agent runs in a Codespace or container) | Repeat §1a–1b inside that machine — see §5 |
