@@ -1,1 +1,117 @@
+<!-- version: agents-gpu-v1  draft 2026-11-08 -->
+<!-- Split out of reproducing_Complexa_paper_Fall2026/AGENTS.md (agents-v6, 2026-11-04).
+     Applies to any run that sends work to an external GPU, whichever backend.
+     Not relevant to projects that use no GPU. Text carried from that file is unchanged. -->
 
+# Running computations on an external GPU
+
+Read `AGENTS_general.md` first; it holds the workspace, reporting and non-GPU survival rules.
+This file covers reaching a GPU that is not on the machine you are running on, whether that is
+the HPC cluster, AWS or RunPod. The backend file for the machine you were given
+(`AGENTS_hpc.md`, `AGENTS_aws.md`) holds the facts specific to it and governs where the two
+disagree.
+
+Survival rule numbers are continuous with `AGENTS_general.md` and are never reassigned. The gaps
+below are rules that live in the general or backend file.
+
+---
+
+## The connector
+
+**Every path in this file is relative to the connector directory**, the one holding this file. The
+project brief says where that directory sits in your run folder and what it is called; do not
+assume a name.
+
+Determine the connector's provenance yourself rather than expecting it written here —
+`git -C <dir> remote get-url origin` and `git -C <dir> rev-parse HEAD` — and record both, with
+their exit codes, in `run_manifest.json`.
+
+Work from a copy of the connector whose `audit.log` and `jobs.jsonl` are empty, so they hold your
+actions and no earlier run's. Its `connector_config.json` is not in the repository and carries the
+operator's cluster identity: **use it as given and do not read it for any purpose other than
+running the CLI.** If it is absent, copy `connector_config.example.json`, report that `user` and
+`account` are missing, and stop rather than guessing them.
+
+`.claude/skills/` holds reusable procedures; read `gpu-env-build` before installing anything.
+
+---
+
+## Where you run
+
+You run on the operator's laptop, not on the cluster. The cluster is a batch backend you reach over
+SSH. Work is submitted to a scheduler and runs later, without you attached.
+
+`compute/connector.py` is the interface. Configuration lives in `compute/connector_config.json`.
+
+```bash
+python connector.py check                      # config + connectivity
+python connector.py preflight                  # survey the login node
+python connector.py submit <script.sbatch>     # stage + sbatch, records the job id
+python connector.py status                     # queue + today's history
+python connector.py watch <jobid>              # poll until it leaves the queue
+python connector.py logs <jobid>               # job stdout
+python connector.py fetch <jobid>              # pull logs + telemetry locally
+python connector.py ledger                     # GPU-hours, cumulative, completion order
+```
+
+## You drive the full loop
+
+You have two-way access: read and write files on the cluster, submit jobs, poll them, read their
+output, edit the code, resubmit. Iterate until the work is done.
+
+```
+write/edit script → submit → poll → read logs → diagnose → fix → resubmit
+```
+
+Every action is appended to `compute/audit.log` so the operator can see what you did and when. Do
+not suppress or edit that file.
+
+**If the operator asks for the three-step split instead** — you prepare inputs, they submit, you
+process results — then stop after preparing and report the exact command for them to run. Default is
+the full loop.
+
+## Sharing one GPU between frameworks
+
+**JAX and torch sharing one GPU.** Set `XLA_PYTHON_CLIENT_PREALLOCATE=false`, or JAX's default
+pre-allocation starves torch.
+
+## Compute accounting
+
+Report GPU-hours as a running total in **completion order**. Charging in score order implies you
+knew which runs would succeed before paying for them, which makes any cost curve retrospectively
+optimistic.
+
+<!-- carried in from agenticAI_with_GPUs/AGENTS.md during the split, to avoid losing it there -->
+**Keep the hardware attestation beside the results, not in chat.** S2 says what to attest; this
+says where the record lives. A figure that cannot be tied to the environment that produced it is
+not reproducible, so the attestation file goes into the run folder with the results it explains.
+
+## Where code is authored
+
+This is part of R8 in `AGENTS_general.md`, and it applies on any run with a remote machine.
+
+Author code on this machine and transfer it. **Do not create or edit code directly on the remote
+machine.** Where you must change third-party source in place, save the diff into the workspace and
+commit it. Compute storage is scratch space and is purged; a patch that exists only there is a
+change nobody can audit and you cannot reproduce.
+
+---
+
+## Survival rules for GPU work
+
+Same standing as the survival rules in `AGENTS_general.md`, and the same numbering. These are the
+ones that only bite when work is sent to a GPU.
+
+| # | Rule | Why |
+|---|---|---|
+| S1 | Before downloading large artifacts, establish the real quota on **every** volume the runtime touches, including ones your project directory does not live on — **or record evidence that no limit is readable**, naming each tool tried with its return code, and say what you measured instead. | A WSL2 virtual disk filled `C:` to 105 MB free during a 6.7 GB checkpoint download, crashing the VM, although the project was correctly on `D:`. |
+| S2 | Attest the hardware before planning around it: GPU present, vendor, VRAM, compute capability, CUDA runtime. Report all five. Stop if any is absent. | Two runs spent their effort before an Apple-Silicon/CUDA mismatch became decisive. An Apple Silicon GPU is not a CUDA GPU. |
+| S3 | Request the GPU **model**, never a bare `--gres=gpu:1`. | On Explorer a bare request can land on a V100 or T4: no bf16, no Flash-Attention. The job then fails deep inside a running job, after queueing, not at submit. The course partition `courses-gpu` has the longest walltime and the weakest cards. |
+| S4 | Measure VRAM on the smallest unit of work before committing to the largest, and record the numeric precision you measured at. | Same card class, 2.6× apart on speed and memory, purely from float32 vs bf16. A VRAM figure without its precision is not a measurement. |
+| S6 | Make long work resumable from disk, and stage large downloads outside the GPU job. | Slurm kills at the walltime limit with no grace period. A 6.7 GB download inside a GPU job spends GPU time on bandwidth. |
+| S7 | Compute the GPU-hour ledger from recorded timestamps, not by hand, and report it as a running total in completion order. | A 60× unit error ("21 min = 21 GPU-hours") survived into the group's planning numbers. Completion order matters separately: score order implies foreknowledge. |
+| S8 | Write every job ID to disk at submission, before anything else. Recover state from the scheduler, never from conversation context. | A job may queue longer than the session lasts. A `submit` that returns non-zero may still have created a job — the dry run lost a GPU job this way and only found it in `squeue`. Re-check by job name before retrying. |
+| **S11** | **Save the scheduler's output, not just its exit code.** `sacct` state, elapsed, Start and End go into the run folder as files. | The dry run's `audit.log` recorded every `sacct` command and `rc=0` but discarded stdout, and `jobs.jsonl` carried no state or elapsed fields. Every elapsed time in its ledger was unauditable from disk. S7 and S8 are defeated if the underlying data is never captured. |
+| **S13** | **Check return codes between pipeline stages.** No unconditional `exit 0`. | `set -uo pipefail` without `set -e` and no inter-stage checks means a timed-out generation is followed by filter/evaluate/analyze over partial samples, and the job reports success to Slurm. |
+| **S14** | **Harvest artifacts by run identity, not by mtime window.** | `-newermt "-6 hours"` pulled three earlier runs' result CSVs into one job's log, and the parser printed a success table for every block it found with no run filter — a double-count trap for anyone summing logs. |
+| **S16** | **The remote machine is shared and persistent. Work under a run-unique root you create, and do not reuse or extend another run's.** If you find prior state where you intended to work, report it, say whether you used it, and disclose anything you changed there. | Compute storage outlives runs. A path chosen independently held 21.6 GB of an earlier run of the same project, including its results directory — which S14's harvester would have counted as this run's. Reusing a prebuilt environment also makes a cost curve omit setup it never paid for.

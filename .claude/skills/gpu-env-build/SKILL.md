@@ -8,7 +8,8 @@ description: Build a working Python + CUDA environment for a cloned repository o
 *The YAML header above is Claude Code's auto-discovery metadata. If your tool does not use it, ignore it and read on — the rest of this file is tool-neutral.*
 
 **Scope.** Getting a repository's code to import and run on a GPU. Not the science, and not job
-submission — for reaching a GPU at all, see `compute/AGENTS_gpu_section.md` and `connector.py`.
+submission — for reaching a GPU at all, see `AGENTS_gpu.md`, the backend file (`AGENTS_hpc.md` or
+`AGENTS_aws.md`) and `connector.py`.
 
 **This is scaffolding, and it should be declared as such.** It is classified as a survival
 guardrail: without it runs die in setup rather than producing numbers. If you use it, say in your
@@ -95,13 +96,8 @@ against one may surprise you on the other.
 
 ## 4. Build
 
-**Redirect every cache off the quota-limited home volume, first, before installing anything:**
-
-```bash
-export HF_HOME=/scratch/$USER/hf
-export PIP_CACHE_DIR=/scratch/$USER/pip
-export TORCH_HOME=/scratch/$USER/torch
-```
+**Redirect every cache off the quota-limited home volume, first, before installing anything.**
+The exports for Explorer are in `AGENTS_hpc.md` under Quota; do that before the first install.
 
 ### Apptainer on Explorer
 
@@ -148,9 +144,8 @@ volume.
 Verify completeness by size or checksum before requesting a GPU. A truncated checkpoint fails
 deep inside a running job, after the queue wait, which is the most expensive place to discover it.
 
-Compute nodes on Explorer do have outbound internet (PyPI, Hugging Face, GitHub all reachable),
-so a missing package *can* be installed inside a job — but that spends GPU time on bandwidth.
-Prefer pre-staging.
+Compute nodes on Explorer do have outbound internet, so a missing package *can* be installed
+inside a job, but that spends GPU time on bandwidth. Prefer pre-staging. See `AGENTS_hpc.md`.
 
 ---
 
@@ -210,13 +205,13 @@ that produced it is not reproducible.
 |---|---|
 | `No module named 'torch'` on a compute node | No system PyTorch. Expected — build an env or use a container. |
 | `docker: command not found`, or permission errors | Docker needs root and never works on Explorer. Use Apptainer. |
-| Container sees no GPU | Missing `--nv`. |
 | Container cannot see your files | Missing `-B /scratch:/scratch` or equivalent bind. |
 | Job killed during setup | Held an idle GPU. Build on a CPU node. |
 | Build takes 40 min instead of 6 | `APPTAINER_TMPDIR` on a network volume. Point it at `/tmp`. |
-| Quota errors mid-install | Caches on `/home` (75 GB, fixed, cannot be raised). Redirect them. |
+| Quota errors mid-install | Caches on `/home` (75 GB, fixed, cannot be raised). Redirect them per `AGENTS_hpc.md`. |
 | Image or data vanished | `/scratch` is purged monthly and not backed up. |
-| `sbatch` rejects the script | Windows CRLF line endings. `connector.py submit` strips them; by hand use `tr -d '\r'`. |
-| Runtime failure about bf16 or Flash-Attention | Landed on cc 7.0/7.5. Request the GPU model explicitly. |
-| Job accepted then never runs | Over-quota request. `sbatch` returns success; the job pends on `QOSMaxGRESPerJob` forever. Poll the pending reason. |
 | Pod billed far more than the work took | Boot and idle time bill too. Terminate explicitly. |
+
+Three Slurm symptoms that used to be listed here are now in `AGENTS_hpc.md`, which is the single
+source for them: `sbatch` rejecting a CRLF script, a bf16 failure from landing on cc 7.0/7.5, and
+an over-quota request that pends forever instead of failing.

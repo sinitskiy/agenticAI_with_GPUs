@@ -51,11 +51,14 @@ sacctmgr show assoc user=$USER format=account%40
 | `compute/runners/hpc.py` | Slurm over SSH |
 | `compute/runners/runpod.py` | RunPod API |
 | `compute/runners/aws.py` | stub |
+| `AGENTS_general.md` | Brief: workspace, reporting rules R0-R8, survival rules for any run |
+| `AGENTS_gpu.md` | Brief: the connector, and survival rules for external GPU work |
+| `AGENTS_hpc.md` | Brief: Explorer and Slurm |
+| `AGENTS_aws.md` | Brief: AWS, currently a placeholder |
 | `.claude/skills/` | reusable procedures, one directory each. Not Claude-specific — plain markdown with a short header. Start with `gpu-env-build` for environment setup |
 | `compute/RUNBOOK_hpc.md` | Explorer: SSH keys, first job, monitoring, troubleshooting |
 | `compute/RUNBOOK_runpod.md` | RunPod setup and usage |
 | `compute/SMOKE_TEST_PROMPT.md` | hand this to an agent to verify a backend works |
-| `compute/AGENTS_gpu_section.md` | append to your `AGENTS.md` so the agent knows how to reach GPUs |
 | `compute/smoke_gpu.sbatch` | GPU probe: identity, telemetry, progress lines, matmul |
 | `compute/telemetry_demo.sbatch` | skeleton for long jobs that report on themselves |
 | `Claude_Code_Desktop_Manual.docx` | Claude Code Desktop setup |
@@ -70,6 +73,9 @@ process memory, so a later session recovers state from the backend alone.
 
 **A plain `--gres=gpu:1` gives you a V100** — compute capability 7.0, no bfloat16. Name the type
 you want: `--gres=gpu:h200:1` or `--gres=gpu:a100:1`. A100 and H200 need no special request.
+
+*The four items in this section are for a human setting the repo up. An agent gets them from
+`AGENTS_hpc.md`, which is the single source; do not edit one without the other.*
 
 **An over-quota GPU request does not fail — it pends forever.** `sbatch` returns success *and a
 job ID*, then the job sits on `Reason=QOSMaxGRESPerJob` indefinitely. "Submitted OK" is not a

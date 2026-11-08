@@ -1,1 +1,100 @@
+<!-- version: agents-hpc-v1  draft 2026-11-08 -->
+<!-- Split out of reproducing_Complexa_paper_Fall2026/AGENTS.md (agents-v6, 2026-11-04).
+     Specific to the NEU Explorer HPC cluster. Not relevant to AWS or RunPod.
+     Text carried from that file is unchanged. -->
 
+# GPU execution on the Explorer HPC cluster
+
+Read `AGENTS_general.md` and `AGENTS_gpu.md` first. This file holds only what is true of Explorer
+and of Slurm, and governs where it and those two disagree.
+
+## Cluster facts
+
+| | |
+|---|---|
+| Cluster | NEU Explorer, Rocky Linux 9.7, Slurm 23.11.6 |
+| Login node | `explorer-01` — **no GPU**. Never run computation here. Heavy imports (torch, jax) are killed with exit 137. |
+| GPU partitions | `gpu` (8 h), `gpu-short` (2 h), `gpu-interactive` (2 h) |
+| Default partition | `short` — **CPU only**. Always pass `--partition` explicitly. |
+| Storage | `/home` and `/scratch`. **There is no `/work`.** |
+| QOS, per user | `gpu`: 4 concurrent GPUs, 8 submitted jobs. `gpu-short`: 2. |
+
+## Constraints that cause silent failures
+
+**GPU type.** A plain `--gres=gpu:1` can land on a V100 or T4 — compute capability 7.0/7.5, no
+bfloat16, no Flash-Attention kernels. Request `--gres=gpu:a100:1` or `--gres=gpu:h200:1`.
+
+<!-- carried in from agenticAI_with_GPUs/AGENTS.md during the split, to avoid losing it there -->
+The full order to ask in is `gpu:h200:1`, then `gpu:a100:1`, then `gpu:v100-sxm2:1`. The last is
+fp32 only; if you run on it, say so in every number you report.
+
+**An over-quota GPU request does not fail.** `sbatch` returns success and a job ID, then the job
+pends on `QOSMaxGRESPerJob` indefinitely. "Submitted OK" is not a success signal: poll the pending
+reason.
+
+**Walltime is a hard kill.** Slurm terminates at the limit with no grace period. Anything longer
+than the partition limit must checkpoint to disk and be restartable from that checkpoint.
+
+**Quota.** Filesystem free space is not your quota. Check the real limit before downloading, and
+redirect caches off `/home`:
+
+```bash
+export HF_HOME=/scratch/$USER/hf
+export PIP_CACHE_DIR=/scratch/$USER/pip
+export TORCH_HOME=/scratch/$USER/torch
+```
+
+**Line endings.** A Windows-authored script reaches the cluster with CRLF and `sbatch` rejects it.
+`connector.py submit` strips this; by hand, use `tr -d '\r'`.
+
+**Output buffering.** Slurm's output file is block-buffered; without `PYTHONUNBUFFERED=1` a `tail`
+of a running job shows nothing.
+
+## Environment
+
+Software may run inside an Apptainer image rather than a conda environment on the host:
+
+```bash
+apptainer exec --nv /path/to/image.sif python your_script.py
+```
+
+`--nv` exposes the GPU. Without it the container sees no device.
+
+Compute nodes have outbound internet (PyPI, Hugging Face, GitHub all reachable), so a missing package
+can be installed inside a job — but prefer baking it into the image, and prefer a CPU-only job for
+any install or verification step, which costs zero GPU-hours.
+
+## Job scripts
+
+Every job script should:
+
+- carry `#SBATCH` directives before the first command;
+- write a `PROGRESS` line per unit of work, so a tail shows advancement;
+- on a job that requests a GPU, sample telemetry to CSV alongside a heartbeat, so a stalled job is
+  distinguishable from a CPU-bound one (both read 0% GPU). **Capture the sampler's own stderr**
+  into the log rather than discarding it: a sampler that silently writes an empty file leaves no
+  way to find out why;
+- where a sampler runs, clean it up with `trap cleanup EXIT TERM INT` — and kill the sampler's
+  **children** (`pkill -P "$p"`) before the sampler itself, or orphaned `sleep`/`nvidia-smi`
+  processes keep the job cgroup alive and Slurm bills you for minutes after your last line of work.
+  This has cost real GPU-hours on this cluster.
+
+`telemetry_demo.sbatch` is the reference skeleton and has the orphaned-child bug; fix it rather than
+copying it.
+
+## State lives on disk, not in the conversation
+
+A job may queue longer than your session lasts. Write every job ID to a file at submission. Any
+later session recovers full status from `sacct -j <id>` alone — provided you saved its output
+(S11). Never hold a job ID only in conversation context.
+
+---
+
+## Survival rule specific to Slurm
+
+Numbering is continuous with `AGENTS_general.md` and `AGENTS_gpu.md`; the other survival rules are
+in those two files.
+
+| # | Rule | Why |
+|---|---|---|
+| S9 | Author job scripts with LF endings, or strip CR before submitting. | A Windows-authored script reaches the cluster with CRLF and `sbatch` rejects it. `connector.py submit` strips it; by hand it does not get stripped. |
