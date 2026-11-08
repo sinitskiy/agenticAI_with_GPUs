@@ -64,15 +64,24 @@ Before the first unit of work, write `run_manifest.json` in your working directo
   "agents_md_version": "",
   "agents_md_sha256": "",
   "project_md_version": "",
-  "project_md_sha256": ""
+  "project_md_sha256": "",
+  "shared_briefs": [
+    {"path": "", "version": "", "sha256": ""}
+  ]
 }
 ```
 
 `workspace_root` is the absolute path of the only directory you will read from or write to.
 
-**Both input files are recorded, each with its version line and its checksum.** They change at
-different rates and a run is only interpretable if a later reader knows which pair it saw.
+**Every file you were issued is recorded, each with its version line and its checksum.** They
+change at different rates and a run is only interpretable if a later reader knows which set it saw.
 Take each version string from the `<!-- version: ... -->` line at the top of that file.
+
+The two project files go in the four named fields: `agents_md_*` for the project brief,
+`project_md_*` for the science brief. **`shared_briefs` holds one entry for every other brief file
+you read**, which is `AGENTS_general.md`, `AGENTS_gpu.md` and the backend file on a GPU run, and
+fewer on a run that uses no GPU. Record the path as you resolved it. If you read no shared brief
+files, write an empty list rather than omitting the key.
 
 If you cannot reproduce the operator's checksum, record the operator's value as issued, record
 yours beside it with the exact byte range you hashed, and report the discrepancy. Do not
@@ -174,10 +183,11 @@ stage and says what changed and why.
 > On a run that uses a remote machine, R8 also governs where code is authored. See
 > `AGENTS_gpu.md`.
 
-**Commit the two briefs you were issued.** Copy them into the workspace exactly as given and
-include them in your first commit. R0 records their checksums, which prove *which* text you ran
-against; these copies are that text, so a later reader can read it instead of taking a fingerprint
-on trust. If either file changes while the run is in progress, stop and report it.
+**Commit every brief you were issued**, the project files and the shared ones alike. Copy them
+into the workspace exactly as given and include them in your first commit. R0 records their
+checksums, which prove *which* text you ran against; these copies are that text, so a later reader
+can read it instead of taking a fingerprint on trust. If any of them changes while the run is in
+progress, stop and report it.
 
 Mirror third-party source you depend on into the workspace at the exact commit you used, and record
 that commit. Exclude what cannot be read usefully or must not be copied: large binary artifacts, built
