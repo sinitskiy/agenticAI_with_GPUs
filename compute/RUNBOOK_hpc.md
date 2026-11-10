@@ -6,7 +6,8 @@ agent drive the whole thing for you.
 **Who this is for:** anyone with an Explorer account who hasn't used SSH keys or
 Slurm before. Works on **Windows** and **macOS/Linux** — both are covered side by side.
 
-**Time:** about 15 minutes for first-time setup. You type your NEU password exactly once.
+**Time:** about 15 minutes for first-time setup. You type your NEU password only on the Open
+OnDemand website, once, to download your key.
 
 ---
 
@@ -28,8 +29,8 @@ Where `<USER>` appears, and whether it has to be exact (examples for user `j.doe
 
 | Where | Must be your real username? | Example |
 |---|---|---|
-| §1a, the key label `-C "explorer-<USER>"` | **No** — just a label, any text works | `-C "explorer-j.doe"`, or `-C "explorer-laptop"` |
-| §1b, §1d, §5, §6, `<USER>@login.explorer.northeastern.edu` | **Yes**, exactly | `ssh j.doe@login.explorer.northeastern.edu` |
+| §1, `<KEY>`, the key file's name | **Yes**, exactly as downloaded: your username, a dash, a timestamp | `j.doe-20261027T135720Z` |
+| §5, §6, `<USER>@login.explorer.northeastern.edu` | **Yes**, exactly | `ssh j.doe@login.explorer.northeastern.edu` |
 | §1c, `User <USER>` in `~/.ssh/config` | **Yes**, exactly | `User j.doe` |
 | §5a, `"user"` in `connector_config.json` | **Yes**, exactly | `"user": "j.doe"` |
 | §2, `/home/<USER>`, `/scratch/<USER>` | It is your username; on the cluster `$USER` fills it in for you | `/scratch/j.doe` |
@@ -46,132 +47,95 @@ asynchronous: submit, wait, read.
 
 ## 1. One-time setup: SSH keys
 
-### Why bother, instead of just typing your password?
+**Since 6 November 2026, Explorer accepts only the SSH key Research Computing generated for you.**
+Your NEU password and any key you made yourself are rejected for SSH. RC has already created a key
+pair for every account and left it in your home directory on the cluster. You download it once
+through the Open OnDemand website, which still uses your normal NEU login, and put it on your
+machine. Source: RC's [SSH Instructions for Explorer](https://rc.northeastern.edu/2026/10/23/ssh-instructions-for-explorer/).
 
-Three reasons, and the third is the real one:
+The key is named after your username and the time it was generated, for example
+`j.doe-20261027T135720Z`. This runbook calls that name `<KEY>`.
 
-1. You stop typing your password dozens of times a day.
-2. Scripts and tools can connect without a human present.
-3. **Your NEU password is your entire identity** — email, Canvas, everything. An SSH key is a
-   separate credential that only opens a shell on Explorer, and you can revoke it in ten seconds
-   without changing your password.
+> **If you set up a key with an older version of this runbook** (`id_ed25519_explorer`, made with
+> `ssh-keygen` and installed with `ssh-copy-id`), it no longer works. `ssh explorer hostname` gives
+> `Permission denied (publickey)`. Do §1a–1d below, which ends with your `~/.ssh/config` pointing
+> at the new key. **Then update the connector too:** in `compute/connector_config.json`, change
+> `"key": "~/.ssh/id_ed25519_explorer"` to `"key": "~/.ssh/<KEY>"`, and run
+> `python connector.py check` (§5a). The connector passes the key file directly and does not read
+> `~/.ssh/config`, so fixing one does not fix the other.
 
-> **Never put your NEU password in a file, script, or `.env`.** Besides being unsafe, it won't
-> work — OpenSSH deliberately refuses to read passwords from anywhere but a terminal.
+> **Do not delete anything in `~/.ssh` on the cluster**, and never share the key or store it on a
+> shared or lab computer. On a shared machine, use Open OnDemand's shell instead.
 
-### 1a. Generate the key
+### 1a. Download your key from Open OnDemand
 
-<table>
-<tr><th>Windows (PowerShell)</th><th>macOS / Linux</th></tr>
-<tr><td>
+1. Go to [ood.explorer.northeastern.edu](https://ood.explorer.northeastern.edu). Choose
+   **Northeastern University**, click **Continue**, and sign in with your NEU password and Duo.
 
-```powershell
-ssh-keygen -t ed25519 -C "explorer-<USER>" `
-  -f "$env:USERPROFILE\.ssh\id_ed25519_explorer"
-```
+   ![Open OnDemand login](images/ssh-01-ood-login.png)
 
-</td><td>
+2. Open **Files → Home Directory**.
 
-```bash
-ssh-keygen -t ed25519 -C "explorer-<USER>" \
-  -f ~/.ssh/id_ed25519_explorer
-```
+   ![The Files menu in Open OnDemand](images/ssh-02-ood-files-menu.png)
 
-</td></tr>
-</table>
+3. Tick **Show Dotfiles**. The key lives in `.ssh`, a hidden folder.
 
-Example for user `j.doe` (Windows; the text after `-C` is only a label, so any name works):
+   ![Show Dotfiles, before ticking it](images/ssh-03-ood-home-directory.png)
 
-```powershell
-ssh-keygen -t ed25519 -C "explorer-j.doe" `
-  -f "$env:USERPROFILE\.ssh\id_ed25519_explorer"
-```
+4. Scroll down the list and open the **`.ssh`** folder.
 
-**When prompted for a passphrase, press Enter twice** (leaving it empty). See
-[§7 Security](#7-security-and-revocation) for when you'd want one instead.
+   ![Hidden folders now listed](images/ssh-04-ood-show-dotfiles.png)
 
-What the flags mean:
+5. You will see two files named `<KEY>` and `<KEY>.pub`, plus `authorized_keys`. **Do not click
+   the file names**: that opens the file in the browser and shows your private key on screen.
 
-| Flag | Meaning |
-|---|---|
-| `-t ed25519` | Key algorithm. Modern, short, fast. |
-| `-C "..."` | A **comment** — just a label. It has no effect on authentication; it's how you'll recognise the key later when revoking it. |
-| `-f <path>` | Where to write it. A custom name keeps this key separate from any GitHub key you may add later. |
+   ![The .ssh folder with the two key files](images/ssh-05-ood-ssh-folder.png)
 
-What a successful run looks like, for a real user `nitta.v` on Windows (only the Windows folder
-name is greyed out). You will see your own username, fingerprint and picture. The
-`Overwrite (y/n)?` line only appears if you already had a key with this name:
+6. Tick the boxes next to **both** key files and click **Download**.
 
-![ssh-keygen output on Windows](images/01a-ssh-keygen.png)
+   ![Both key files ticked, Download button](images/ssh-06-ood-download.png)
 
-This creates **two** files:
+Some browsers save only the first of the two files. That is fine: **only the private key, `<KEY>`
+with no `.pub`, is needed.** It is a small file, about 411 bytes.
 
-- `id_ed25519_explorer` — the **private** key. Never leaves your machine. Never paste it anywhere.
-- `id_ed25519_explorer.pub` — the **public** key. Safe to share; this is what goes on the cluster.
-
-### 1b. Install the public key on Explorer
-
-**This is the step that asks for your NEU password — the only time.**
+### 1b. Put the key in your `.ssh` folder
 
 <table>
 <tr><th>Windows (PowerShell)</th><th>macOS / Linux</th></tr>
 <tr><td>
 
 ```powershell
-Get-Content "$env:USERPROFILE\.ssh\id_ed25519_explorer.pub" |
-  ssh <USER>@login.explorer.northeastern.edu `
-  "mkdir -p ~/.ssh && chmod 700 ~/.ssh && tr -d '\r' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && echo INSTALLED"
+Move-Item "$env:USERPROFILE\Downloads\<KEY>" "$env:USERPROFILE\.ssh\"
+icacls "$env:USERPROFILE\.ssh\<KEY>" /inheritance:r /grant:r "${env:USERNAME}:(F)"
 ```
 
 </td><td>
 
 ```bash
-ssh-copy-id -i ~/.ssh/id_ed25519_explorer.pub \
-  <USER>@login.explorer.northeastern.edu
+mv ~/Downloads/<KEY> ~/.ssh/
+chmod 600 ~/.ssh/<KEY>
 ```
 
 </td></tr>
 </table>
 
-Example for user `j.doe` (Windows). Here the username **must** be exact:
+If you have no `.ssh` folder yet, create it first: `mkdir "$env:USERPROFILE\.ssh"` (Windows) or
+`mkdir -p ~/.ssh && chmod 700 ~/.ssh`.
 
-```powershell
-Get-Content "$env:USERPROFILE\.ssh\id_ed25519_explorer.pub" |
-  ssh j.doe@login.explorer.northeastern.edu `
-  "mkdir -p ~/.ssh && chmod 700 ~/.ssh && tr -d '\r' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && echo INSTALLED"
-```
+Example for user `nitta.v` on Windows:
 
-It should print `INSTALLED` after you type your NEU password (here for user `nitta.v`; type
-your own username where it says `nitta.v`):
+![Moving the key into .ssh](images/ssh-07-move-key.png)
 
-![Installing the public key on Explorer from PowerShell](images/01b-install-key.png)
+> **Windows users: do not skip the `icacls` line.** A file moved out of Downloads keeps the
+> Downloads folder's permissions, which can let other accounts on the machine read it. `ssh` then
+> refuses to use the key with `WARNING: UNPROTECTED PRIVATE KEY FILE` and you get
+> `Permission denied (publickey)`. The `icacls` line removes every inherited permission and gives
+> access back to you alone. Check it with `icacls "$env:USERPROFILE\.ssh\<KEY>"`: it should list
+> only your own account.
 
-If you get `kex_exchange_identification: read: Connection reset` instead, the server dropped the
-connection before asking for a password. This often follows several failed password attempts in a
-short time; wait a few minutes and try again. See §6.
+### 1c. Point `ssh` at the key
 
-> **Windows users:** that `tr -d '\r'` is not decoration. Windows ends lines with CRLF; a stray
-> carriage return inside `authorized_keys` silently breaks the key and the error message gives you
-> no hint why. Do not omit it.
->
-> **Mac users:** if `ssh-copy-id` is missing, use the Windows-style pipe command above (without the
-> backticks, and you can drop the `tr`).
-
-**Verify the host fingerprint** when prompted. Explorer's keys, as of 2026-10-03:
-
-| Type | SHA256 fingerprint |
-|---|---|
-| ED25519 | `PxoJM2iNOhJ/UdghVgDaa+kx+/WrZ9aZmSjgV1+MSyA` |
-| ECDSA | `sWIYxkFL5wsZhmBIndWQehsvG5CdOHtgEeVB2vciRAc` |
-| RSA | `FzD4Zbq3kSZ98jdoLSoKlIgIla52rSyVfve0adPpxJQ` |
-
-> PuTTY users: you'll be asked to accept the host key **again** even if PuTTY already trusts it.
-> PuTTY caches host keys in the Windows registry; OpenSSH uses `~/.ssh/known_hosts`. Different
-> systems, different trust stores. This is expected.
-
-### 1c. Make it convenient (optional but recommended)
-
-This step creates a **file** called `~/.ssh/config` (Windows: `C:\Users\<you>\.ssh\config`, no
+This step uses a **file** called `~/.ssh/config` (Windows: `C:\Users\<you>\.ssh\config`, no
 extension). The block below is that file's contents. **It is not a command — do not paste it into
 your terminal.** PowerShell will try to run each line and print a screen of red errors (`Get-Host`,
 `sethostname`, `The term 'User' is not recognized`). Nothing is harmed, but no file is created.
@@ -180,11 +144,29 @@ your terminal.** PowerShell will try to run each line and print a screen of red 
 Host explorer
     HostName login.explorer.northeastern.edu
     User <USER>
-    IdentityFile ~/.ssh/id_ed25519_explorer
+    IdentityFile ~/.ssh/<KEY>
     ServerAliveInterval 60
 ```
 
-To create it, use **one** of these:
+**If you already have a `Host explorer` block** from an earlier setup, open the file and change
+only its `IdentityFile` line to the new key:
+
+```powershell
+Copy-Item "$env:USERPROFILE\.ssh\config" "$env:USERPROFILE\.ssh\config.bak"
+notepad "$env:USERPROFILE\.ssh\config"
+```
+
+![The old IdentityFile line](images/ssh-08-config-before.png)
+
+![The IdentityFile line changed to the new key](images/ssh-09-config-after.png)
+
+> **Save the file (Ctrl+S) before testing.** Notepad shows a dot on the tab while there are
+> unsaved changes, and an X once it is saved. If you test while the dot is there, `ssh` still reads
+> the old file and you get `Permission denied (publickey)`.
+>
+> ![Unsaved (dot) and saved (X) in Notepad](images/ssh-10-unsaved-vs-saved.png)
+
+**If you have no config yet**, create it with **one** of these:
 
 <table>
 <tr><th>Windows (PowerShell)</th><th>macOS / Linux</th></tr>
@@ -195,7 +177,7 @@ To create it, use **one** of these:
 Host explorer
     HostName login.explorer.northeastern.edu
     User <USER>
-    IdentityFile ~/.ssh/id_ed25519_explorer
+    IdentityFile ~/.ssh/<KEY>
     ServerAliveInterval 60
 "@ | Add-Content -Encoding ascii "$env:USERPROFILE\.ssh\config"
 ```
@@ -207,7 +189,7 @@ cat >> ~/.ssh/config <<'EOF'
 Host explorer
     HostName login.explorer.northeastern.edu
     User <USER>
-    IdentityFile ~/.ssh/id_ed25519_explorer
+    IdentityFile ~/.ssh/<KEY>
     ServerAliveInterval 60
 EOF
 ```
@@ -215,27 +197,22 @@ EOF
 </td></tr>
 </table>
 
-Replace `<USER>` in the `User` line before you paste: for user `j.doe` that line reads
-`    User j.doe`. Everything else stays exactly as written.
+Replace `<USER>` and `<KEY>` before you paste: for user `j.doe` those lines read `    User j.doe`
+and `    IdentityFile ~/.ssh/j.doe-20261027T135720Z`. Everything else stays exactly as written.
 
 Both **append**, so an existing config is kept. Paste the whole block at once, including the first
 and last lines. Or by hand: `notepad "$env:USERPROFILE\.ssh\config"` (Windows; in the Save dialog
 set **Save as type: All Files** so Notepad does not add `.txt`), or `nano ~/.ssh/config`.
 
-What it looks like on Windows for user `nitta.v` — note `User nitta.v`, with no angle brackets.
-Pasting prints nothing back; that is success:
-
-![Creating ~/.ssh/config from PowerShell](images/01c-ssh-config.png)
-
 Check it: `Get-Content "$env:USERPROFILE\.ssh\config"` (Windows) or `cat ~/.ssh/config`.
 
 > **There must be exactly one `Host explorer` block.** `ssh` uses the **first** one it finds and
-> ignores the rest. If an earlier attempt left a block with the literal text `User <USER>`, or a
-> wrong username, the corrected block you add below it is never read — and `ssh explorer` asks
-> for `<USER>@login.explorer.northeastern.edu's password`. If `Get-Content` shows more than one
-> `Host explorer` block, open the file in Notepad, delete all but the correct one, and save.
+> ignores the rest. If an earlier attempt left a block with the literal text `User <USER>`, a wrong
+> username or the old key, the corrected block you add below it is never read. If `Get-Content`
+> shows more than one `Host explorer` block, open the file in Notepad, delete all but the correct
+> one, and save.
 
-macOS/Linux users can add two more lines that Windows does **not** support — they reuse one
+macOS/Linux users can add three more lines that Windows does **not** support — they reuse one
 connection for every subsequent command, which is noticeably faster:
 
 ```sshconfig
@@ -254,8 +231,26 @@ ssh explorer hostname
 
 **Expected: `explorer-01`, `explorer-02` or similar, printed instantly, with no password prompt.**
 `login.explorer.northeastern.edu` hands you to whichever login node is free, so the number can
-change between connections — any of them is a pass. They share your home directory and keys. The
-silence is the whole point. If it still asks for a password, see [§6 Troubleshooting](#6-troubleshooting).
+change between connections — any of them is a pass. They share your home directory and keys.
+
+What it looks like on Windows, including the permissions fix from §1b:
+
+![icacls fix and a successful ssh explorer hostname](images/ssh-11-fix-permissions-and-verify.png)
+
+**Verify the host fingerprint** the first time you connect, if `ssh` asks. Explorer's keys, as of
+2026-10-03:
+
+| Type | SHA256 fingerprint |
+|---|---|
+| ED25519 | `PxoJM2iNOhJ/UdghVgDaa+kx+/WrZ9aZmSjgV1+MSyA` |
+| ECDSA | `sWIYxkFL5wsZhmBIndWQehsvG5CdOHtgEeVB2vciRAc` |
+| RSA | `FzD4Zbq3kSZ98jdoLSoKlIgIla52rSyVfve0adPpxJQ` |
+
+If it fails, the two common causes, both with screenshots, are in
+[§6 Troubleshooting](#6-troubleshooting).
+
+> PuTTY or MobaXterm users: RC's guide covers converting the key for PuTTY (`.ppk`) and selecting
+> it in MobaXterm. The connector uses OpenSSH, so you need the steps above as well.
 
 ---
 
@@ -472,17 +467,19 @@ nodes do have internet egress — but local is better because:
 
 **Requirement:** the agent must be able to SSH non-interactively. Explorer makes this possible
 because its SSH server offers `publickey` **without `keyboard-interactive`** — meaning **no Duo 2FA
-on SSH**. (If Duo were enforced, Windows users would be stuck: Windows OpenSSH has no
-`ControlMaster` support to amortise one login across many commands. Mac users could use
-`ControlMaster`.)
+on SSH**. This is still true after the November 2026 change to RC-generated keys: a
+non-interactive login with the RC key was verified on 2026-11-10. (If Duo were enforced, Windows
+users would be stuck: Windows OpenSSH has no `ControlMaster` support to amortise one login across
+many commands. Mac users could use `ControlMaster`.)
 
 **The key must be on the machine where the agent runs.** If the agent runs in a GitHub Codespace,
 a dev container, WSL or a remote VM, that is a separate machine: it cannot see the `.ssh` folder
-on your laptop. Repeat §1a–1b **in a terminal inside it** (the prompt shows a Linux path such as
-`/workspaces/...`, not `PS C:\>`), then check with
-`ssh -i ~/.ssh/id_ed25519_explorer <USER>@login.explorer.northeastern.edu hostname`. Run these
-yourself, not through the agent — `ssh-copy-id` asks for your NEU password. A Codespace that is
-deleted or rebuilt loses the key; repeat the steps.
+on your laptop. Copy the private key `<KEY>` from §1a into `~/.ssh/` **inside it** (the prompt
+shows a Linux path such as `/workspaces/...`, not `PS C:\>`), run `chmod 600 ~/.ssh/<KEY>`, add the
+§1c config there too, then check with
+`ssh -i ~/.ssh/<KEY> <USER>@login.explorer.northeastern.edu hostname`. Do this yourself, not
+through the agent, and only on a machine only you can use: RC forbids storing the key on shared
+systems. A Codespace that is deleted or rebuilt loses the key; repeat the steps.
 
 **Golden rule:** write every job ID to a file at submission time.
 
@@ -502,9 +499,17 @@ ends mid-queue-wait.
 no pip installs.
 
 ```bash
-cp connector_config.example.json connector_config.json   # then fill in "user" and "account"
+cp connector_config.example.json connector_config.json   # then fill in "user", "account" and "key"
 python connector.py check      # verifies config + connectivity
 ```
+
+A pass prints the config file it read, the runner, your username and Slurm account, and `OK`
+(Windows, user `nitta.v`, after switching to the RC key):
+
+![python connector.py check passing](images/ssh-14-connector-check-ok.png)
+
+If `target` shows the wrong username or `account=(unset!)`, fix `connector_config.json` before
+submitting anything.
 
 | Command | Does |
 |---|---|
@@ -541,14 +546,15 @@ your laptop sleeps or a session ends mid-queue, a later run recovers everything 
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Still prompts for password | Key not installed, or wrong permissions | Run §1b again. Check: `ssh <USER>@host "ls -ld ~ ~/.ssh ~/.ssh/authorized_keys"` — you need `700` on `~/.ssh` and `600` on `authorized_keys`; `sshd` silently refuses anything looser |
-| `authorized_keys` is 1 byte | The key text came through empty | Use the **pipe** form in §1b, not a shell variable |
-| Key looks right but is rejected | Windows CRLF line endings | `ssh <USER>@host "tr -d '\r' < ~/.ssh/authorized_keys > /tmp/ak && mv /tmp/ak ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"` |
+| `Permission denied (publickey)` | `ssh` is offering a key Explorer no longer accepts: the config still names the old `id_ed25519_explorer`, or the edit to it was never saved (Notepad shows a dot on the tab). See the screenshot below | Point `IdentityFile` at `~/.ssh/<KEY>` (§1c) and save. Confirm with `ssh -v -o BatchMode=yes explorer hostname`: the `Offering public key:` line must name `<KEY>` |
+| `WARNING: UNPROTECTED PRIVATE KEY FILE!` … `bad permissions`, then `Permission denied (publickey)` | Windows: the key file kept the Downloads folder's permissions, so other accounts can read it and `ssh` ignores it. See the screenshot below | Run the `icacls` line from §1b, then check that `icacls` lists only your account. macOS/Linux: `chmod 600 ~/.ssh/<KEY>` |
+| Prompts for a password | Passwords no longer work for SSH, so `ssh` found no usable key and fell back | Same as `Permission denied (publickey)`: check `IdentityFile` and the key's permissions |
+| No `.ssh` folder, or no key files, in Open OnDemand | Show Dotfiles is off, or RC has not generated your key | Tick **Show Dotfiles** (§1a). If the files are still missing, email rchelp@northeastern.edu |
 | `ssh explorer` asks for `<USER>@login...'s password` (literal `<USER>`), or for the wrong username | `~/.ssh/config` has more than one `Host explorer` block, and the first one is a stale copy. `ssh` reads only the first | Keep exactly one block with your real username — see the note at the end of §1c |
 | `kex_exchange_identification: read: Connection reset` / `Connection reset by ... port 22` | The server closed the connection before authentication. Commonly follows a burst of failed password attempts | Wait a few minutes and retry. Test with `ssh -v <USER>@login.explorer.northeastern.edu hostname`. If it persists, contact Research Computing |
 | `Could not resolve hostname explorer: No such host is known` | `~/.ssh/config` was never created — usually because §1c's block was pasted into the terminal instead of saved as a file | Redo §1c with the create-file command, then `ssh explorer hostname` |
 | Red `Get-Host` / `sethostname` / `The term 'User' is not recognized` errors | §1c's block was pasted into PowerShell | Harmless. Redo §1c with the create-file command |
-| `connector.py check`: `SSH key not found` | The key is not on the machine running the connector (e.g. the agent runs in a Codespace or container) | Repeat §1a–1b inside that machine — see §5 |
+| `connector.py check`: `SSH key not found` | `"key"` in `connector_config.json` still names the old `id_ed25519_explorer`, or the key is not on the machine running the connector (e.g. a Codespace or container) | Set `"key": "~/.ssh/<KEY>"`. For another machine, copy the key into it — see §5 |
 | Diagnose auth in detail | — | `ssh -v -o BatchMode=yes -o PreferredAuthentications=publickey explorer hostname` — look for `Offering public key` followed by rejection |
 | `sbatch: error: Batch script contains DOS line breaks` | A Windows-authored script reached the cluster with CRLF | `connector.py submit` strips this automatically. By hand: `tr -d '
 ' < script > script.unix` |
@@ -561,6 +567,16 @@ your laptop sleeps or a session ends mid-queue, a later run recovers everything 
 | Disk quota exceeded mid-download | Home filled up | Redirect caches: `export HF_HOME=/scratch/$USER/hf`, `PIP_CACHE_DIR`, `TORCH_HOME` |
 | Session died, lost the job | — | Nothing is lost. `sacct -u $USER -S today` lists everything. |
 
+**The two key errors, as they look on Windows.** `Permission denied (publickey)` after editing the
+config, because the edit was not saved:
+
+![Permission denied (publickey)](images/ssh-12-error-permission-denied.png)
+
+`UNPROTECTED PRIVATE KEY FILE`, because the key kept the Downloads folder's permissions (here an
+extra `CodexSandboxUsers` group could read it; on your machine it may be a different group):
+
+![UNPROTECTED PRIVATE KEY FILE](images/ssh-13-error-unprotected-key.png)
+
 ---
 
 ## 7. Security and revocation
@@ -571,36 +587,38 @@ your laptop sleeps or a session ends mid-queue, a later run recovers everything 
 *.pem
 id_ed25519*
 !id_ed25519*.pub
+*-20??????T??????Z
 ```
 
-**To revoke a key** — instant, and it does not touch your password:
+The last line matches RC's key names, such as `j.doe-20261027T135720Z`.
+
+**The key is yours alone.** Sharing it with another user breaks the
+[Code of Ethical Conduct](https://policies.northeastern.edu/policy101/), and RC asks that it never
+be stored on a shared or lab computer. On a shared machine, use Open OnDemand's shell instead.
+
+**If the key is lost or may have leaked**, email rchelp@northeastern.edu. RC manages the key and
+`authorized_keys` on the cluster; do not edit or delete anything in `~/.ssh` there yourself.
+
+**About the passphrase.** Tools that run unattended, such as the connector, cannot type a
+passphrase, so the key is used without one. The tradeoff: anyone who can read your private key
+file gets a shell on Explorer. That is why §1b restricts the file to your account.
+
+To add a passphrase to your local copy:
 
 ```bash
-ssh explorer
-nano ~/.ssh/authorized_keys     # delete the line ending in your comment, e.g. "explorer-j.doe"
-```
-
-**About the empty passphrase.** This runbook recommends no passphrase, because unattended tools
-can't type one. The tradeoff: anyone who can read your private key file gets shell on Explorer
-until you revoke it. On a laptop only you use, that's reasonable — and it's still safer than typing
-your NEU password, whose blast radius is your whole identity.
-
-To add a passphrase later **without regenerating anything**:
-
-```bash
-ssh-keygen -p -f ~/.ssh/id_ed25519_explorer
+ssh-keygen -p -f ~/.ssh/<KEY>
 ```
 
 Then cache it so tools still work unattended:
 
 ```bash
 # macOS
-ssh-add --apple-use-keychain ~/.ssh/id_ed25519_explorer
+ssh-add --apple-use-keychain ~/.ssh/<KEY>
 
 # Windows (PowerShell as Administrator, once)
 Get-Service ssh-agent | Set-Service -StartupType Automatic
 Start-Service ssh-agent
-ssh-add "$env:USERPROFILE\.ssh\id_ed25519_explorer"
+ssh-add "$env:USERPROFILE\.ssh\<KEY>"
 ```
 
 ---
