@@ -45,7 +45,7 @@ class SlurmSSHRunner(Runner):
         if not key.exists():
             raise RunnerError(
                 f"SSH key not found: {key}\n"
-                f"  Generate one and install it on the cluster — RUNBOOK.md section 1.")
+                f"  Download your RC-generated key from Open OnDemand and set \"key\" to it — RUNBOOK_hpc.md section 1.")
         if shutil.which("ssh") is None:
             raise RunnerError("`ssh` not found on PATH. Install OpenSSH.")
 
@@ -58,7 +58,7 @@ class SlurmSSHRunner(Runner):
             raise RunnerError(
                 f"cannot reach {self.target} with key auth.\n"
                 f"  {proc.stderr.strip()}\n"
-                f"  If it asks for a password, key auth is not working — RUNBOOK.md section 6.")
+                f"  Permission denied (publickey) usually means the old key or bad file permissions — RUNBOOK_hpc.md section 6.")
 
         self._run(f"mkdir -p {self.project_dir}/jobs {self.project_dir}/logs")
 
