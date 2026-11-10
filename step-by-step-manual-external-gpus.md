@@ -21,9 +21,9 @@ the project's repository) to get the input files. Parts 5 and 6 are for while th
 | | |
 |---|---|
 | [Which backend](#which-backend) | Explorer works; AWS is in progress |
-| [Part 1: Check your accounts](#part-1-check-your-accounts) | Explorer account and Slurm account |
+| [Part 1: Check your accounts](#part-1-check-your-accounts) | Explorer account (via Open OnDemand) and Slurm account |
 | [Part 2: Get the connector](#part-2-get-the-connector) | download it into your workspace |
-| [Part 3: Set up your SSH key](#part-3-set-up-your-ssh-key) | so the connector can log in without a password |
+| [Part 3: Set up your SSH key](#part-3-set-up-your-ssh-key) | download the key Research Computing made for you |
 | [Part 4: Create the connector's config file](#part-4-create-the-connectors-config-file) | and check it all works |
 | [Part 5: Check it is really running](#part-5-check-it-is-really-running) | `audit.log`, `jobs.jsonl`, and known connector quirks |
 | [Part 6: If you run out of quota](#part-6-if-you-run-out-of-quota) | check the cluster before resubmitting |
@@ -54,26 +54,21 @@ course. Check them rather than requesting them.
 
 ### Check your Explorer account
 
-Open PowerShell (Windows) or Terminal (macOS) and run this command, replacing `j.doe` with your NEU
-email prefix:
+Go to [ood.explorer.northeastern.edu](https://ood.explorer.northeastern.edu), the Open OnDemand
+website. Choose **Northeastern University**, click **Continue**, and sign in with your NEU password
+and Duo.
 
-```
-ssh j.doe@login.explorer.northeastern.edu
-```
+![Open OnDemand login](compute/images/ssh-01-ood-login.png)
 
-It asks for your **NEU password**. That is expected at this stage. Nothing appears as you type the
-password, not even dots. That is normal; type it and press Enter.
+If you reach the Open OnDemand dashboard, you have an account. Stay logged in: Part 3 downloads
+your SSH key from here.
 
-![Checking for an Explorer account](docs/images_for_manual/01-explorer-check.png)
+> **Your NEU password no longer works for SSH.** Since 6 November 2026, Explorer accepts only the
+> SSH key Research Computing generated for you. Older guides, including earlier versions of this
+> one, tell you to test your account with `ssh` and your password; that now fails with
+> `Permission denied (publickey)`.
 
-If you get a welcome banner and a prompt ending in `explorer-01`, `explorer-02` or similar, you
-have an account. The number is just which login node you landed on and varies between logins.
-
-![Logged in to Explorer](docs/images_for_manual/02-explorer-logged-in.png)
-
-Type `exit` to leave.
-
-Only if it rejects you after the correct password do you need to request one, at
+Only if Open OnDemand rejects you after the correct password do you need to request an account, at
 [rc.northeastern.edu](https://rc.northeastern.edu). The form asks for a PI or instructor workspace:
 that is the course instructor, so check with them before submitting so it lands in the right
 workspace. Requests can take a day, so do this first.
@@ -126,28 +121,59 @@ write down the date you downloaded it.
 
 ## Part 3: Set up your SSH key
 
-The connector logs in to Explorer for the AI, so it needs a key instead of your password. The
-runbook in this repository has the full procedure.
+The connector logs in to Explorer for the AI, so it needs your SSH key. Research Computing has
+already made one for you; you download it once and put it on your laptop. The full procedure, for
+Windows and macOS, with a screenshot of every step, is
+**[`compute/RUNBOOK_hpc.md`](compute/RUNBOOK_hpc.md) section 1**. In short, on Windows:
 
-1. Follow **[`compute/RUNBOOK_hpc.md`](compute/RUNBOOK_hpc.md) section 1** to set up your SSH key.
-   Stop when `ssh explorer hostname` prints `explorer-01`, `explorer-02` or similar, without
-   asking for a password.
+**1. Download the key.** In Open OnDemand: **Files → Home Directory**, tick **Show Dotfiles**, open
+the `.ssh` folder, tick the two files named after you (for example `j.doe-20261027T135720Z` and
+`j.doe-20261027T135720Z.pub`) and click **Download**.
 
-   > Windows users: do not skip the `tr -d '\r'` in the command. Without it the key silently
-   > fails and the error message tells you nothing.
+![Both key files ticked, Download button](compute/images/ssh-06-ood-download.png)
 
-   > **Step 1c creates a file; it is not a command.** Do not paste the `Host explorer` block into
-   > PowerShell. If you did and got a screen of red errors, nothing is broken: use the create-file
-   > command in step 1c instead.
+> **Do not click the file names.** That opens the file in the browser and shows your private key on
+> screen. If only one file downloads, that is fine: the one without `.pub` is the one you need.
 
-   > **Set up the key on the machine the AI will run on.** If you run Claude in a GitHub
-   > Codespace or a dev container rather than directly on your laptop, that is a separate machine
-   > and needs its own key. Repeat steps 1a–1b in a terminal inside it (runbook section 5).
+**2. Move it into your `.ssh` folder and lock it down.** In PowerShell, replacing
+`j.doe-20261027T135720Z` with your file's name:
 
-> `[SCREENSHOT 10-ssh-works.png: terminal showing ssh explorer hostname returning explorer-01 (or another explorer-0N) with no password prompt]`
+```powershell
+Move-Item "$env:USERPROFILE\Downloads\j.doe-20261027T135720Z" "$env:USERPROFILE\.ssh\"
+icacls "$env:USERPROFILE\.ssh\j.doe-20261027T135720Z" /inheritance:r /grant:r "${env:USERNAME}:(F)"
+```
 
-If anything fails here, the runbook's section 6 is a troubleshooting table covering the common
-causes. Work through that before asking for help.
+> **Do not skip the `icacls` line.** Without it, Windows may let other accounts read the key, and
+> `ssh` refuses to use it (`UNPROTECTED PRIVATE KEY FILE`).
+
+**3. Point `ssh` at it.** Create or edit `C:\Users\<you>\.ssh\config` as
+[runbook section 1c](compute/RUNBOOK_hpc.md#1c-point-ssh-at-the-key) shows, so that it reads:
+
+```
+Host explorer
+    HostName login.explorer.northeastern.edu
+    User j.doe
+    IdentityFile ~/.ssh/j.doe-20261027T135720Z
+    ServerAliveInterval 60
+```
+
+> **Save it (Ctrl+S) before testing.** Notepad shows a dot on the tab until you do.
+
+**4. Test it.** Stop when this prints `explorer-01`, `explorer-02` or similar, without asking for a
+password:
+
+```
+ssh explorer hostname
+```
+
+![A successful ssh explorer hostname](compute/images/ssh-11-fix-permissions-and-verify.png)
+
+> **Set up the key on the machine the AI will run on.** If you run Claude in a GitHub Codespace
+> or a dev container rather than directly on your laptop, that is a separate machine and needs its
+> own copy of the key (runbook section 5).
+
+If you get `Permission denied (publickey)` or `UNPROTECTED PRIVATE KEY FILE`, see
+[If something goes wrong](#if-something-goes-wrong) below.
 
 ---
 
@@ -160,11 +186,17 @@ the example, in File Explorer:
 2. Right-click `connector_config.example.json` → **Copy**, then right-click empty space → **Paste**.
 3. Rename the copy to exactly `connector_config.json`. Delete the words `.example` and the
    ` - Copy` Windows adds.
-4. Open it in Notepad and fill in your Explorer username (`user`) and your Slurm account
-   (`account`) in the `hpc` section.
+4. Open it in Notepad and, in the `hpc` section, fill in your Explorer username (`user`), your
+   Slurm account (`account`), and the key from Part 3 (`key`, for example
+   `"~/.ssh/j.doe-20261027T135720Z"`).
 
 > Windows hides file extensions by default, which makes this step confusing. In File Explorer turn
 > on **View → Show → File name extensions** first, so you can see what you are renaming.
+
+> **Already have a `connector_config.json` from before November 2026?** Open it and change only the
+> `key` line in the `hpc` section to your new key, for example
+> `"key": "~/.ssh/j.doe-20261027T135720Z",`. The connector reads the key from this file, not from
+> `~/.ssh/config`, so Part 3 alone does not fix it.
 
 Then check it works. In a terminal, from `my-run\agenticAI_with_GPUs\compute\`, run:
 
@@ -172,7 +204,10 @@ Then check it works. In a terminal, from `my-run\agenticAI_with_GPUs\compute\`, 
 python connector.py check
 ```
 
-Stop when it passes.
+Stop when it ends with `OK`. Check that the `target` line shows your own username and Slurm
+account:
+
+![python connector.py check passing](compute/images/ssh-14-connector-check-ok.png)
 
 > **For more detail, see the runbook.** [`compute/RUNBOOK_hpc.md`](compute/RUNBOOK_hpc.md) section
 > 5a covers this file and the connector commands, and its table at section 8 lists every field it
@@ -261,7 +296,10 @@ This section will be filled in when the backend is ready.
 
 | Where it broke | Look here |
 |---|---|
-| SSH, keys, passwords | [`compute/RUNBOOK_hpc.md`](compute/RUNBOOK_hpc.md) section 6 |
+| `Permission denied (publickey)` | The config still names your old key, or the edit wasn't saved: fix `IdentityFile` and press Ctrl+S, see Part 3 |
+| `WARNING: UNPROTECTED PRIVATE KEY FILE` | Run the `icacls` line from Part 3 |
+| `connector.py check`: `SSH key not found` | Set `key` in `connector_config.json` to the new key, see Part 4 |
+| Other SSH problems | [`compute/RUNBOOK_hpc.md`](compute/RUNBOOK_hpc.md) section 6, with a screenshot of each key error |
 | `python connector.py check` fails | [`compute/RUNBOOK_hpc.md`](compute/RUNBOOK_hpc.md) sections 5a and 6 |
 | `sbatch` says `Invalid account` | Part 1: you are not in the project's Slurm account |
 | Jobs stuck pending, or landing on the wrong GPU | [`compute/RUNBOOK_hpc.md`](compute/RUNBOOK_hpc.md) sections 2 and 6 |

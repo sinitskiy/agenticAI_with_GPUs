@@ -16,8 +16,6 @@ To add one, save it here with the filename below, then replace the matching
 
 | File | Shows | Used in |
 |---|---|---|
-| `01-explorer-check.png` | PowerShell: `ssh <user>@login.explorer.northeastern.edu` at the password prompt | external GPUs, Part 1 |
-| `02-explorer-logged-in.png` | Explorer welcome banner and prompt after logging in. IP address blanked | external GPUs, Part 1 |
 | `03-desktop-start.png` | Claude Code Desktop on first open: New, No folder, tier, model | general, Route A |
 | `04-desktop-folder.png` | Folder selector once a working folder is set | general, Route A |
 | `05-vscode-download.png` | VS Code download page, "YOUR OS" marked | general, Route B |
@@ -33,8 +31,12 @@ To add one, save it here with the filename below, then replace the matching
 | File | Capture | Goes in |
 |---|---|---|
 | `09-download-zip.png` | GitHub's green **Code** button open, **Download ZIP** visible | external GPUs, Part 2 |
-| `10-ssh-works.png` | Terminal: `ssh explorer hostname` returning `explorer-01` with no password prompt | external GPUs, Part 3 |
 | `14-audit-files.png` | The `compute\` folder with `audit.log` and `jobs.jsonl` present | external GPUs, Part 5 |
+
+`01` and `02` were removed in Nov 2026: they showed logging in to Explorer with a password, which
+no longer works. The SSH key screenshots now live in [`compute/images/`](../../compute/images/)
+(`ssh-01` to `ssh-14`), beside the runbook that uses them all; the external-GPUs manual shows four
+of them. `10` is covered by `ssh-11`.
 
 `11` is not used: it showed an edited `AGENTS.md` from before the manual stopped asking people to
 edit it.
