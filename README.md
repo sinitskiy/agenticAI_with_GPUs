@@ -61,6 +61,9 @@ sacctmgr show assoc user=$USER format=account%40
 | `compute/SMOKE_TEST_PROMPT.md` | hand this to an agent to verify a backend works |
 | `compute/smoke_gpu.sbatch` | GPU probe: identity, telemetry, progress lines, matmul |
 | `compute/telemetry_demo.sbatch` | skeleton for long jobs that report on themselves |
+| `step-by-step-manual.md` | Manual for people: any agentic AI run on any project. Start from your project's `step-by-step-manual-this-project.md` |
+| `step-by-step-manual-external-gpus.md` | Manual for people: runs that need an external GPU (Explorer now, AWS in progress) |
+| `docs/images_for_manual/` | screenshots for the two manuals |
 | `Claude_Code_Desktop_Manual.docx` | Claude Code Desktop setup |
 
 Two files are written as you work and are gitignored: `jobs.jsonl` records every run id at
