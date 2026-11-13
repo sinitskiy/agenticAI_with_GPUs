@@ -115,3 +115,10 @@ ones that only bite when work is sent to a GPU.
 | **S13** | **Check return codes between pipeline stages.** No unconditional `exit 0`. | `set -uo pipefail` without `set -e` and no inter-stage checks means a timed-out generation is followed by filter/evaluate/analyze over partial samples, and the job reports success to Slurm. |
 | **S14** | **Harvest artifacts by run identity, not by mtime window.** | `-newermt "-6 hours"` pulled three earlier runs' result CSVs into one job's log, and the parser printed a success table for every block it found with no run filter — a double-count trap for anyone summing logs. |
 | **S16** | **The remote machine is shared and persistent. Work under a run-unique root you create, and do not reuse or extend another run's.** If you find prior state where you intended to work, report it, say whether you used it, and disclose anything you changed there. | Compute storage outlives runs. A path chosen independently held 21.6 GB of an earlier run of the same project, including its results directory — which S14's harvester would have counted as this run's. Reusing a prebuilt environment also makes a cost curve omit setup it never paid for.
+
+## Additional GPU environment and runtime checks
+
+- Before installing GPU packages, verify the active Python interpreter and package destination. Use the intended environment's explicit Python path when activation is unreliable, and prevent incompatible user-site packages from taking precedence.
+- Verify the GPU driver, CUDA runtime, and framework build are compatible before launching expensive jobs. Run a small GPU smoke test first.
+- Before starting a long training run, record the acceptance criteria, checkpoint strategy, and stopping conditions. Report whether the trained model passed the specified gate rather than judging success by epoch count alone.
+- Record GPU allocation time for successful, failed, and retried jobs; do not omit setup time or unsuccessful attempts.
