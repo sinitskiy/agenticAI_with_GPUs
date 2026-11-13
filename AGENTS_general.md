@@ -238,3 +238,10 @@ add its own; for the Takeda project, `PROJECT.md` holds S10.
 > same set of files; lessons from a run go into the next version, not the one being run against.
 >
 > Projects add their own checklist items. For the Takeda project, see `AGENTS_project.md`.
+
+## Additional execution verification
+
+- Before relying on a software environment, record the executable path, runtime version, and dependency versions. Verify that package installation and execution use the same interpreter.
+- When reporting resource consumption, reconcile every task and retry against the underlying scheduler or provider records rather than relying on a single summary row.
+- Before claiming a problem is fixed, rerun the relevant validation check and retain its output. Distinguish a proposed fix from a verified fix.
+- Treat screening thresholds and diagnostic heuristics as limitations to interpret, not automatic proof of experimental success or failure.

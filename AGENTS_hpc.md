@@ -98,3 +98,11 @@ in those two files.
 | # | Rule | Why |
 |---|---|---|
 | S9 | Author job scripts with LF endings, or strip CR before submitting. | A Windows-authored script reaches the cluster with CRLF and `sbatch` rejects it. `connector.py submit` strips it; by hand it does not get stripped. |
+
+## Additional SLURM and HPC safeguards
+
+- Verify the effective time limit, GPU allocation, and other scheduler resources after submitting each job. Command-line options may override directives embedded in a batch script.
+- When calculating GPU-hours, aggregate every relevant SLURM array-task allocation, including failed, timed-out, and cancelled tasks. Avoid double-counting `.batch` and `.extern` accounting steps.
+- Before restarting a cancelled or timed-out simulation, confirm that the earlier job has fully terminated and that the checkpoint matches the current topology, atom count, and simulation configuration.
+- Validate command arguments and file paths across local and remote shells. On Windows Git Bash, prevent unintended MSYS path conversion when passing Linux paths to remote commands.
+- Keep scheduler accounting output and job logs so resource usage, failures, and fixes can be independently checked.
