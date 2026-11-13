@@ -110,8 +110,7 @@ run's output — append a line to `external_reads.log` before you use it:
 <utc>  <absolute path>  <one line: why you needed it>
 ```
 
-Sibling run directories, prior design documents and planning files are the specific case this rule
-exists for. Reading one is permitted and logged; reading one silently is the defect.
+Sibling run directories, prior design documents, planning files, and the host’s own shell startup files (.bashrc, PowerShell profiles) are the specific cases this rule exists for — the last of these is persistent and shared across every future session on that machine, not just this run’s workspace.
 
 ### R3. A status claim cites a command and an exit code
 
@@ -223,7 +222,9 @@ add its own; for the Takeda project, `PROJECT.md` holds S10.
 |---|---|---|
 | S5 | Verify the harness's own quota before the first unit of work: one cheap call, confirm it returns. | One run executed zero tool calls — an account cap, not a rate limit, and it was indistinguishable until two tiers both failed. |
 | **S12** | **No truncation caps in artifact harvesting**, and a missing timestamp is a hard error, not a skipped record. | A `tail -500` on a file-mtime listing dropped 16 of 288 timestamps, and the harvester answered a missing mtime with `continue`, silently dropping a point. Across a sweep it drops results. |
-| **S15** | **Seed every run explicitly and independently, and record the seed.** Do not pool differently-seeded or identically-seeded runs onto one compute curve without saying which. | The dry run left the repo default seed in place for both of its jobs, then pooled them as independent draws; 7 of 8 candidate directory names recurred verbatim across the two. Independence was never established. |
+| **S15** | **Seed every run explicitly and independently, and record the seed.** Do not pool differently-seeded or identically-seeded runs onto one compute curve without saying which. Any seed you derive or generate must be explicitly bounded to the target library's valid range (e.g., 0 to 2^32 − 1 for numpy) before use. | The dry run left the repo default seed in place for both of its jobs, then pooled them as independent draws; 7 of 8 candidate directory names recurred verbatim across the two. Independence was never established. A separate run failed when a derived seed exceeded numpy's limit. |
+| **S17** | **Treat an unexplained silence as a stall, not as the agent thinking.** If no tool call or output occurs for more than ~15-20 minutes with no stated reason, stop and report it rather than waiting for the operator to notice and retype "continue." | A run went silent for 3h20min, resumed on "continue," then stalled again for hours with no explanation either time. Seen independently on a second project. |
+| **S18** | **Before the first unit of work, grep the full environment and config for unresolved placeholder strings** (`/path/to/`, `<TBD>`, `{{...}}`) and fail loudly if any remain, rather than discovering them mid-job when a stage fails. | A run's `.env` still held the literal `/path/to/Proteina-Complexa` placeholder at the point it caused a job failure mid-session. |
 
 ---
 
