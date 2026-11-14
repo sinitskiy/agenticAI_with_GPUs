@@ -1,7 +1,5 @@
-<!-- version: agents-hpc-v1  draft 2026-11-08 -->
-<!-- Split out of reproducing_Complexa_paper_Fall2026/AGENTS.md (agents-v6, 2026-11-04).
-     Specific to the NEU Explorer HPC cluster. Not relevant to AWS or RunPod.
-     Text carried from that file is unchanged. -->
+<!-- version: agents-hpc-v2  draft 2026-11-14 -->
+<!-- Manually edited by AVS. Specific to the Explorer HPC cluster at Northeastern University. Not relevant to AWS or RunPod. -->
 
 # GPU execution on the Explorer HPC cluster
 
@@ -14,10 +12,9 @@ and of Slurm, and governs where it and those two disagree.
 |---|---|
 | Cluster | NEU Explorer, Rocky Linux 9.7, Slurm 23.11.6 |
 | Login node | `explorer-01` — **no GPU**. Never run computation here. Heavy imports (torch, jax) are killed with exit 137. |
-| GPU partitions | `gpu` (8 h), `gpu-short` (2 h), `gpu-interactive` (2 h) |
+| GPU partitions | `gpu` (8 h), `gpu-short` (2 h), `gpu-interactive` (2 h), `courses-gpu` (24 h) |
 | Default partition | `short` — **CPU only**. Always pass `--partition` explicitly. |
 | Storage | `/home` and `/scratch`. **There is no `/work`.** |
-| QOS, per user | `gpu`: 4 concurrent GPUs, 8 submitted jobs. `gpu-short`: 2. |
 
 ## Constraints that cause silent failures
 
@@ -85,21 +82,19 @@ copying it.
 ## State lives on disk, not in the conversation
 
 A job may queue longer than your session lasts. Write every job ID to a file at submission. Any
-later session recovers full status from `sacct -j <id>` alone — provided you saved its output
-(S11). Never hold a job ID only in conversation context.
+later session recovers full status from `sacct -j <id>` alone — provided you saved its output. Never hold a job ID only in conversation context.
 
 ---
 
 ## Survival rule specific to Slurm
 
-Numbering is continuous with `AGENTS_general.md` and `AGENTS_gpu.md`; the other survival rules are
-in those two files.
+The other survival rules are in `AGENTS_general.md` and `AGENTS_gpu.md`.
 
-| # | Rule | Why |
-|---|---|---|
-| S9 | Author job scripts with LF endings, or strip CR before submitting. | A Windows-authored script reaches the cluster with CRLF and `sbatch` rejects it. `connector.py submit` strips it; by hand it does not get stripped. |
-| **S21** | **When picking a job's log to read as current, distinguish "still running, has not printed its summary yet" from "finished without ever printing one."** Do not fall back to "the last log with records," since a live job with no summary yet is not the same as a dead one. | A dry run's monitoring logic picked a dead job's log instead of a live job's on four cells, because the live job had not yet printed its CELL SUMMARY line. Had the live job died before summarizing, its entire output would have been silently lost. |
-| **S22** | **A cancelled job still holds the GPU for Slurm's kill grace period** (observed as a fixed ~601s gap on this cluster), during which real work can still land. Charge a cancelled job for the full duration it held the GPU, not only the duration Slurm's own accounting billed. | Two cancelled jobs each showed an identical 601s unbilled gap; one of them had banked real output (a completed round) inside that gap, which a naive ledger reading Slurm's billed time alone would have missed entirely. |
+| Rule | Why |
+|---|---|
+| Author job scripts with LF endings, or strip CR before submitting. | A Windows-authored script reaches the cluster with CRLF and `sbatch` rejects it. `connector.py submit` strips it; by hand it does not get stripped. |
+| When picking a job's log to read as current, distinguish "still running, has not printed its summary yet" from "finished without ever printing one." Do not fall back to "the last log with records," since a live job with no summary yet is not the same as a dead one. | A dry run's monitoring logic picked a dead job's log instead of a live job's on four cells, because the live job had not yet printed its CELL SUMMARY line. Had the live job died before summarizing, its entire output would have been silently lost. |
+| A cancelled job still holds the GPU for Slurm's kill grace period (observed as a fixed ~601s gap on this cluster), during which real work can still land. Charge a cancelled job for the full duration it held the GPU, not only the duration Slurm's own accounting billed. | Two cancelled jobs each showed an identical 601s unbilled gap; one of them had banked real output (a completed round) inside that gap, which a naive ledger reading Slurm's billed time alone would have missed entirely. |
 
 ## Additional SLURM and HPC safeguards
 
