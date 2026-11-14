@@ -100,3 +100,11 @@ in those two files.
 | S9 | Author job scripts with LF endings, or strip CR before submitting. | A Windows-authored script reaches the cluster with CRLF and `sbatch` rejects it. `connector.py submit` strips it; by hand it does not get stripped. |
 | **S21** | **When picking a job's log to read as current, distinguish "still running, has not printed its summary yet" from "finished without ever printing one."** Do not fall back to "the last log with records," since a live job with no summary yet is not the same as a dead one. | A dry run's monitoring logic picked a dead job's log instead of a live job's on four cells, because the live job had not yet printed its CELL SUMMARY line. Had the live job died before summarizing, its entire output would have been silently lost. |
 | **S22** | **A cancelled job still holds the GPU for Slurm's kill grace period** (observed as a fixed ~601s gap on this cluster), during which real work can still land. Charge a cancelled job for the full duration it held the GPU, not only the duration Slurm's own accounting billed. | Two cancelled jobs each showed an identical 601s unbilled gap; one of them had banked real output (a completed round) inside that gap, which a naive ledger reading Slurm's billed time alone would have missed entirely. |
+
+## Additional SLURM and HPC safeguards
+
+- Verify the effective time limit, GPU allocation, and other scheduler resources after submitting each job. Command-line options may override directives embedded in a batch script.
+- When calculating GPU-hours, aggregate every relevant SLURM array-task allocation, including failed, timed-out, and cancelled tasks. Avoid double-counting `.batch` and `.extern` accounting steps.
+- Before restarting a cancelled or timed-out simulation, confirm that the earlier job has fully terminated and that the checkpoint matches the current topology, atom count, and simulation configuration.
+- Validate command arguments and file paths across local and remote shells. On Windows Git Bash, prevent unintended MSYS path conversion when passing Linux paths to remote commands.
+- Keep scheduler accounting output and job logs so resource usage, failures, and fixes can be independently checked.

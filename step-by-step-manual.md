@@ -237,6 +237,40 @@ keeps its own record of every job;
 [`step-by-step-manual-external-gpus.md`](step-by-step-manual-external-gpus.md#part-5-check-it-is-really-running)
 shows how to read it.
 
+### 4.5 Check information completeness
+
+A successful AI run does not mean all relevant information was collected.
+
+- Check which sources, files, or datasets the AI used.
+- Look for missing information or excluded sources.
+- Verify that the information covers the required scope and time period.
+- Record important omissions that could affect the results.
+
+### 4.6 Verify results manually
+
+Passing automated tests does not guarantee accurate results.
+
+- Confirm that all expected outputs were generated.
+- Review test results and checkpoints.
+- Cross-check important findings against reliable sources.
+- Look for errors or missing information that automated tests may have missed.
+
+**Document errors before correcting them.**
+
+### 4.7 Document AI errors
+
+Record significant errors so they can be investigated and corrected.
+
+For each error, include:
+
+- **Description:** What went wrong.
+- **Consequence:** How it affected the results.
+- **Evidence:** Where the error can be observed.
+- **Detection:** How the error was identified.
+- **Resolution:** Whether it was fixed or remains unresolved.
+
+Where possible, classify errors as information collection, reasoning, execution, or reporting errors.
+
 ---
 
 ## Part 5: If you run out of quota
