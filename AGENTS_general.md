@@ -13,7 +13,7 @@ which beats `AGENTS_gpu.md`, which beats this file. If a conflict looks substant
 editorial, say so in your report rather than picking silently.
 
 **Rule numbering is stable and deliberately non-contiguous.** `R0` to `R8` are all here. The
-survival rules `S1` to `S16` are split across this file, `AGENTS_gpu.md` and the backend file,
+survival rules `S1` to `S24` are split across this file, `AGENTS_gpu.md` and the backend file,
 because they apply at different levels. Numbers are never restarted or reassigned: other
 documents, checkers and archived run reports cite them by number. A gap in this file's sequence
 means the rule lives in another file, not that it was dropped.
