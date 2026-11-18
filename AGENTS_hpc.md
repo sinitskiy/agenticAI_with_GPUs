@@ -103,3 +103,4 @@ The other survival rules are in `AGENTS_general.md` and `AGENTS_gpu.md`.
 - Before restarting a cancelled or timed-out simulation, confirm that the earlier job has fully terminated and that the checkpoint matches the current topology, atom count, and simulation configuration.
 - Validate command arguments and file paths across local and remote shells. On Windows Git Bash, prevent unintended MSYS path conversion when passing Linux paths to remote commands.
 - Keep scheduler accounting output and job logs so resource usage, failures, and fixes can be independently checked.
+- Before reporting final GPU-hours, reconcile the ledger against the complete SLURM job-status records by job ID. Flag every completed or GPU-allocated job missing from the ledger, calculate its GPU-hours separately, and report both the original and corrected totals.
