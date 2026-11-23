@@ -156,6 +156,21 @@ A number that fits none of the three does not belong in the report. Measured fig
 conditions that change them — for a VRAM or timing figure, at minimum the device and the numeric
 precision.
 
+### A figure that moves with an arbitrary choice carries its range
+
+Some numbers rest on a choice nothing in the brief fixes: the order inputs arrive in, a tie-break,
+a seed. Greedy and first-come algorithms are where this usually bites, and a tool's own
+documentation is what tells you its default is one of them. Where a figure you report rests on
+such a choice, repeat that step under four draws of the choice and give the range:
+
+```
+unique successes: 42 to 46 over four input orderings (measured, four clustering runs)
+```
+
+One draw reported as the number is a defect, even when the spread turns out to be small. A figure
+or a curve that has to be a single value names the draw it came from. In `## Unverified claims`,
+say which of your reported figures you checked this way and which you did not.
+
 ### Version the workspace as you go
 
 Initialise a git repository in `workspace_root` before the first unit of work. Commit locally and never push. Commit the
