@@ -148,6 +148,12 @@ my-run\                       <- your workspace; the AI writes only inside this
 └── PROJECT.md                   your project's manual says which ones
 ```
 
+**On recording.** This repository ships `compute/emit.py`, which the AI calls as it works so that
+every result is tied to the job that produced it. Your project's `PROJECT.md` says whether to use
+it. If it says not to, nothing happens: `emit` only runs when a job calls it, and a run that never
+calls it needs no extra setup. If your project does use it, there is still nothing for you to
+install — the AI reads the module from the copy of this repository in your workspace.
+
 If your project uses external GPUs, go to
 [`step-by-step-manual-external-gpus.md`](step-by-step-manual-external-gpus.md) now and follow it
 to the end. It puts the connector into this folder and checks it can reach the GPUs. Then get your

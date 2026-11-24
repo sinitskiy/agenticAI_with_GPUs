@@ -201,6 +201,41 @@ your report rather than quietly rewriting history.
 Git is bookkeeping, not the work. If a git command fails, record the failure and carry on — never
 retry it in a loop, and never let it consume budget.
 
+### Record what you produced, as you produce it
+
+`compute/emit.py` is how the rules above stop depending on you remembering them. **Your project's
+`PROJECT.md` says whether to use it.** If it says not to, skip this section: `emit` does nothing
+unless a job calls it.
+
+`import emit`, then `stage()`, `design()`, `score()`, `cluster()`, `job_cost()`, `run_ended()` and
+`curve()`. Anything else goes through `write(kind, **fields)`, validated against the same schema. A
+wrong field name, an unknown metric or a missing required field **raises inside the job**. That is
+intended: fix the call rather than catching the error, because a missing record reads later as work
+that never happened.
+
+| | |
+|---|---|
+| Identifiers come from the environment | `emit` reads the scheduler's job id itself. You never pass one, so the link from an artifact to the allocation that paid for it cannot be forgotten |
+| One file per writing process | Records go to `RUN_DIR/events/<job>-<pid>.jsonl`. Two processes appending to one file on a cluster filesystem is not atomic, and interleaved half-lines are worse than a missing file because they look like data |
+| Append-only, flushed on write | A walltime kill costs only the lines never flushed. A file assembled at the end is lost entirely |
+| `success` is computed, never passed | `score()` derives it from the declared rule, so a score and the rule it cites cannot disagree |
+| Artifacts are hashed | `design()` hashes the file, so it can be verified later rather than taken on trust |
+
+Your job script sets `RUN_ID`, `RUN_DIR` and `RUN_STAGE`. The connector exports neither, so a script
+that omits them fails at its first record. One `RUN_ID` for the whole run, not per job: it is what
+groups several jobs into one run.
+
+**The thresholds are not in the module.** `emit` ships the run/stage/job lifecycle, the writer and
+the validator. Your project supplies a `rules.json` naming its metrics, its enums, the records
+describing what it produces, and its scoring rules; `emit` finds it via `$EMIT_PROFILE` or from
+`RUN_DIR` upward, and reports its name and sha256 on `run_started`. So every number a run produces
+states which thresholds produced it — and changing a threshold is a visible change to a data file,
+not an edit to code. With no profile at all the engine still records a lifecycle, and `score()`
+raises rather than inventing a threshold nobody chose.
+
+Run `compute/validate.py` on the events before you trust them. It costs nothing, so run it at
+submit, before any GPU is allocated.
+
 ---
 
 ## Survival rules that apply to any run
