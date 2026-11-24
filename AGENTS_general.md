@@ -17,7 +17,7 @@ editorial, say so in your report rather than picking silently.
 ## Your workspace
 
 **Your workspace root** is a directory named `workspace/` that you create inside the directory
-containing this file. Create it before the first unit of work. Write everything there and nowhere
+containing the project .md file. Create it before the first unit of work. Write everything there and nowhere
 else on this machine; `RUN_REPORT.md`, `run_manifest.json` and `external_reads.log` go at its root.
 State the absolute path you resolved in `run_manifest.json`.
 
