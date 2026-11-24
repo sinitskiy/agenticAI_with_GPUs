@@ -158,7 +158,7 @@ precision.
 
 ### Report the parts, not only the total
 
-Where a reported quantity is a sum or an aggregate of terms the method defines separately,
+Where an important reported quantity (for example, the loss function in ML, or energy in molecular modeling) is a sum or an aggregate of terms the method defines separately,
 report each term over the course of the run, not only the total. A term that stays constant
 is contributing nothing and is reported as such.
 
