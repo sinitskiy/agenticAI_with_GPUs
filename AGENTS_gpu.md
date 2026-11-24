@@ -128,10 +128,14 @@ ones that are only relevant when work is sent to a GPU.
 - Before starting a long training run, record the acceptance criteria, checkpoint strategy, and stopping conditions. Report whether the trained model passed the specified gate rather than judging success by epoch count alone.
 - Record GPU allocation time for successful, failed, and retried jobs; do not omit setup time run on a GPU node or unsuccessful attempts.
 
-## Additional instructions for common types of scientific computations on GPU
+## Additional instructions for scientific computations commonly run on GPUs
 
-### Molecular dynamics (MD) simulations
+### Molecular dynamics (MD) simulations and their analysis
+- Validate candidate structures for severe atomic clashes before MD simulations, and follow the best practices of preparing a system for a simulation.
 - Near a file with an MD trajectory, always write the topology and other files for the simulated system required to load the MD trajectory.
+- Before structural analysis, verify chain identities and select interacting chains using spatial contacts rather than chain order alone. Complexes with no interface contacts are evidently incorrect.
+- Check that trajectory topology and atom counts match before analysis.
+- Correctly reconstruct molecules across periodic boundaries before computing RMSD or interface contacts, such that you don’t run computations for a more distant PBC copy of the relevant molecule and don’t artificially split a molecule into two parts across the PBC border.
 
 ### Folding biomolecules 
 - When you run AlphaFold-type solfware (including Boltz, Chai, and similar), keep the generated 3D geometries.
