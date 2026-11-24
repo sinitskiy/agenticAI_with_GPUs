@@ -18,11 +18,9 @@ and of Slurm, and governs where it and those two disagree.
 
 ## Constraints that cause silent failures
 
-**GPU type.** A plain `--gres=gpu:1` can land on a V100 or T4 — compute capability 7.0/7.5, no
-bfloat16, no Flash-Attention kernels. Request `--gres=gpu:a100:1` or `--gres=gpu:h200:1`.
-
-<!-- carried in from agenticAI_with_GPUs/AGENTS.md during the split, to avoid losing it there -->
-The full order to ask in is `gpu:h200:1`, then `gpu:a100:1`, then `gpu:v100-sxm2:1`. The last is
+**GPU type.** A plain `--gres=gpu:1` may land on a V100 or T4 — compute capability 7.0/7.5, which may be insufficient for your purpose (no
+bfloat16, no Flash-Attention kernels). Request `--gres=gpu:a100:1` or `--gres=gpu:h200:1` if you need A100 or H200, respectively.
+Request them only if you really need them; other GPUs are easier to get. The full order to ask in is `gpu:h200:1`, then `gpu:a100:1`, then `gpu:v100-sxm2:1`. The last is
 fp32 only; if you run on it, say so in every number you report.
 
 **An over-quota GPU request does not fail.** `sbatch` returns success and a job ID, then the job
@@ -46,6 +44,17 @@ export TORCH_HOME=/scratch/$USER/torch
 
 **Output buffering.** Slurm's output file is block-buffered; without `PYTHONUNBUFFERED=1` a `tail`
 of a running job shows nothing.
+
+## Strategy for submitting jobs
+
+Depending on the current state of the queue, it may be more efficient to requests longer or shorter allocations. Make this decision explicitly.
+
+Asking for shorter allocations may give you higher priority on the queue or even switch to another partition (e.g., `gpu-short` instead of `gpu`).
+On the other hand, this may result in wasting time on pending ("PD") jobs before they start.
+
+Asking for longer allocations and running several tasks on them may work better in order not to spend time on pending jobs.
+
+The cheaper the GPU type, the easier it is to get it. The partition `courses-gpu` usually has no queue, 24 hour run limit, but GPUs are less powerful there.
 
 ## Environment
 
