@@ -84,6 +84,27 @@ copying it.
 A job may queue longer than your session lasts. Write every job ID to a file at submission. Any
 later session recovers full status from `sacct -j <id>` alone — provided you saved its output. Never hold a job ID only in conversation context.
 
+### Recording, on Slurm
+
+The recording rules are in `AGENTS_general.md`. Two details are Slurm's.
+
+`emit` reads **`SLURM_JOB_ID`** from the environment itself, so a record is attributed to the job
+that wrote it without you passing an id.
+
+`job_cost()` takes its figures from **`sacct`**, and a job's own `sacct` figures are not final while
+it runs. So record a job's cost *after* it ends — from a later job's `admin` stage, or from a short
+CPU-only job, which costs no GPU-hours. **Do this for every job, including failed ones and ones
+cancelled while pending:** a failed allocation is charged in full, and a cost curve that omits it is
+retrospectively optimistic.
+
+```
+sacct -j <id> -X -P -n -o JobID,State,ElapsedRaw,Start,End,Partition,NodeList
+```
+
+Slurm writes states with spaces in them, such as `CANCELLED by 104766`. A reader that splits the
+state field on whitespace drops every cancelled job silently, which hides exactly the category worth
+accounting for.
+
 ---
 
 ## Survival rule specific to Slurm

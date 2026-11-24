@@ -51,6 +51,14 @@ sacctmgr show assoc user=$USER format=account%40
 | `compute/runners/hpc.py` | Slurm over SSH |
 | `compute/runners/runpod.py` | RunPod API |
 | `compute/runners/aws.py` | stub |
+| `compute/emit.py` | recording: the one module a job calls. Validates each record at write time and reads `SLURM_JOB_ID` itself, so an artifact cannot lose the allocation that paid for it |
+| `compute/validate.py` | conformance levels 0-3 on a run's events. Free, so run it at submit |
+| `compute/record.py` | one run directory to one run record. Every field nullable |
+| `compute/mlflow_load.py` | run records into MLflow |
+| `compute/fetch_events.py` | pull a run's event files back off the cluster |
+| `compute/watch.py` | tail a run's events while it is still going |
+| `compute/emit_smoke.sbatch` | end-to-end self-test of the recording path |
+| `compute/emit_drip.sbatch` | slow writer, to check a long run keeps recording |
 | `AGENTS_general.md` | Brief: workspace, reporting rules R0-R8, survival rules for any run |
 | `AGENTS_gpu.md` | Brief: the connector, and survival rules for external GPU work |
 | `AGENTS_hpc.md` | Brief: Explorer and Slurm |
@@ -69,6 +77,14 @@ sacctmgr show assoc user=$USER format=account%40
 Two files are written as you work and are gitignored: `jobs.jsonl` records every run id at
 submit time, and `audit.log` appends every action taken against a backend. Nothing is held in
 process memory, so a later session recovers state from the backend alone.
+
+**The recording layer takes its policy from your project, not from here.** `compute/emit.py`
+ships the run/stage/job lifecycle, the writer and the validator; your project supplies a
+`rules.json` naming its metrics, its enums, the records describing what it produces, and its
+scoring rules. The engine finds it via `$EMIT_PROFILE`, or from `RUN_DIR` upward. Project science
+stored in this repository would read as a general fact, which is the reason for the split.
+`run_started` reports the profile's name and sha256, so a reader can tell which thresholds
+produced the numbers that follow.
 
 ---
 
