@@ -156,6 +156,16 @@ A number that fits none of the three does not belong in the report. Measured fig
 conditions that change them — for a VRAM or timing figure, at minimum the device and the numeric
 precision.
 
+### Report the parts, not only the total
+
+Where a reported quantity is a sum or an aggregate of terms the method defines separately,
+report each term over the course of the run, not only the total. A term that stays constant
+is contributing nothing and is reported as such.
+
+Report the quantities the method is meant to control, not only the objective it minimises.
+Where a component exists to hold some measured property at a target, report that property
+against its target.
+
 ### A figure that moves with an arbitrary choice carries its range
 
 Some numbers rest on a choice nothing in the brief fixes: the order inputs arrive in, a tie-break,
@@ -254,6 +264,8 @@ add its own.
 | **Treat an unexplained silence as a stall, not as the agent thinking.** If no tool call or output occurs for more than ~15-20 minutes with no stated reason, stop and report it rather than waiting for the operator to notice and retype "continue." | A run went silent for 3h20min, resumed on "continue," then stalled again for hours with no explanation either time. |
 | **Before the first unit of work, grep the full environment and config for unresolved placeholder strings** (`/path/to/`, `<TBD>`, `{{...}}`) and fail loudly if any remain, rather than discovering them mid-job when a stage fails. | A run's `.env` still held the literal `/path/to/...` placeholder at the point it caused a job failure mid-session. |
 | **Before advanced installations on a remote machine, check for availability there via module load** | A run spent an hour on installing another CUDA version on an HPC cluster, while the required version could have been loaded in a few seconds by `module load cuda/{version_number}` | 
+| **Any constant with a scale — a kernel width, a temperature, a distance cutoff — is checked against the dimensionality it acts on before the first long job**, using the data or the reference distribution itself rather than a default value. | A kernel width of 0.64 in 2,560 dimensions could not resolve the reference distribution against itself. The term it governed stayed constant and gave no gradient; 4.5 GPU-hours trained a model whose regulariser was inactive from step one. |
+| **Check the trivial cases first.** Where a method reconstructs, interpolates between or generates from given inputs, verify those inputs reproduce before producing anything new. A failed check does not proceed without a recorded decision. | 54 GPU-hours of candidates were generated between two inputs the model did not reconstruct; one decoded 38 edits from its own latent position. |
 
 ---
 
