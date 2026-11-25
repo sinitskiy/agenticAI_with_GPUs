@@ -35,6 +35,14 @@ class Runner(ABC):
 
     def __init__(self, cfg: dict):
         self.cfg = cfg
+        #: The run this invocation belongs to. Set by the CLI before submit, and
+        #: exported to the job so a script does not have to declare it. One id
+        #: for a whole run, not per job: it is what groups several jobs into one
+        #: run, and what the operator passes to fetch_events afterwards.
+        self.run_id: str | None = None
+        #: Local path to the project's emit profile (rules.json), if there is
+        #: one. Staged beside the run so the recording module finds it.
+        self.profile: Path | None = None
 
     # ------------------------------------------------------------------ audit
 

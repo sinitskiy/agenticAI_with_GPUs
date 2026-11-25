@@ -22,7 +22,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from runners import REGISTRY, Runner, RunnerError
@@ -91,13 +93,127 @@ def cmd_preflight(be: Runner, args) -> int:
     return proc.returncode
 
 
+def resolve_run_id(be: Runner, args) -> str:
+    """One id for a whole run, not per job.
+
+    Explicit beats remembered beats new. The most recent id is read back from
+    `jobs.jsonl` rather than held in memory, because a run routinely outlives
+    the session that started it.
+    """
+    if getattr(args, "run_id", None):
+        return args.run_id
+    if not getattr(args, "new_run", False):
+        for entry in reversed(be.load_runs(be.name)):
+            if entry.get("run"):
+                return entry["run"]
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d-%H%M%S")
+
+
+def resolve_profile(args) -> Path | None:
+    """The project's rules.json: named, or found from the working directory up.
+
+    Not required. A project that records no scored results needs no profile, and
+    the recording module still writes a lifecycle without one.
+    """
+    if getattr(args, "profile", None):
+        p = Path(args.profile)
+        if not p.is_file():
+            raise RunnerError(f"no profile at {p}")
+        return p
+    here = Path.cwd().resolve()
+    for d in (here, *here.parents):
+        candidate = d / "rules.json"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def operator_emit(be: Runner, run_id: str, profile: Path | None = None):
+    """`emit`, configured to write this operator's records locally.
+
+    The connector runs on a laptop; the job's own records are written on the
+    cluster. Rather than reaching across SSH per record, the operator is simply
+    another writer: its file lands under `runs/<run_id>/events/`, and a reader
+    merges it with the fetched job events by (utc, seq). That is the same
+    one-file-per-writer rule the job side already follows.
+
+    Returns None if the recording module is unavailable, because losing the
+    operator's own bookkeeping must never stop a submit.
+    """
+    local = HERE / "runs" / run_id
+    os.environ["RUN_ID"] = run_id
+    os.environ["RUN_DIR"] = str(local)
+    os.environ["RUN_STAGE"] = "admin"
+    os.environ["RUN_JOB_ID"] = f"operator-{run_id}"
+    if profile:
+        os.environ["EMIT_PROFILE"] = str(profile)
+    try:
+        sys.path.insert(0, str(HERE))
+        import emit
+        emit.load_profile(profile)
+        return emit
+    except Exception as exc:                        # noqa: BLE001
+        print(f"  note: not recording operator events ({exc})", file=sys.stderr)
+        return None
+
+
+def cmd_start(be: Runner, args) -> int:
+    """Open a run: write `run_started` before any job exists."""
+    run_id = args.run_id or datetime.now(timezone.utc).strftime("%Y-%m-%d-%H%M%S")
+    profile = resolve_profile(args)
+    em = operator_emit(be, run_id, profile)
+    if em is None:
+        return 1
+    brief = Path(args.brief)
+    if not brief.is_file():
+        raise RunnerError(f"no brief at {brief}")
+    em.write("run_started",
+             model=args.model, arm=args.arm, harness=args.harness,
+             brief_sha256=em.sha256_file(brief),
+             workspace_root=str(Path(args.workspace or ".").resolve()),
+             brief_path=str(brief), effort=args.effort,
+             gpu_hour_ceiling=args.ceiling)
+    be.record_run({"job_id": None, "run": run_id, "event": "run_started",
+                   "profile": profile.name if profile else None})
+    print(f"run {run_id} started")
+    print(f"  events : {HERE / 'runs' / run_id / 'events'}")
+    print(f"  profile: {profile.name if profile else 'none'}")
+    print(f"  submit : python connector.py submit <script> --run-id {run_id}")
+    return 0
+
+
+def cmd_outcome(be: Runner, args) -> int:
+    """Close a run: write `run_ended`, always, including for a run that produced
+    nothing. Those runs currently read as empty rows, indistinguishable from a
+    parse failure; this makes the ending a recorded fact."""
+    em = operator_emit(be, args.run_id, resolve_profile(args))
+    if em is None:
+        return 1
+    em.run_ended(args.outcome, reason=args.reason)
+    print(f"run {args.run_id} ended: {args.outcome}")
+    return 0
+
+
 def cmd_submit(be: Runner, args) -> int:
     be.connect()
     script = resolve_script(args.script)
+    be.run_id = resolve_run_id(be, args)
+    be.profile = resolve_profile(args)
     opts = {k: getattr(args, k) for k in
             ("partition", "gres", "account", "time", "array", "name", "label")}
     run_id = be.submit(script, {k: v for k, v in opts.items() if v})
+
+    em = operator_emit(be, be.run_id, be.profile)
+    if em is not None:
+        em.write("job_submitted", for_job=run_id, script=script.name,
+                 label=args.label or None,
+                 partition=args.partition or be.cfg.get("partition"),
+                 gres=args.gres or be.cfg.get("gres"),
+                 submitted_utc=datetime.now(timezone.utc).isoformat())
+
     print(f"submitted {run_id}  ({script.name})  runner={be.name}")
+    print(f"  run   : {be.run_id}"
+          + (f"   profile: {be.profile.name}" if be.profile else "   profile: none"))
     print(f"  watch : python connector.py watch {run_id}")
     print(f"  logs  : python connector.py logs {run_id}")
     return 0
@@ -163,12 +279,15 @@ def cmd_ledger(be: Runner, args) -> int:
     runs would succeed before paying for them, which makes any cost curve
     retrospectively optimistic.
     """
-    runs = be.load_runs(be.name)
+    # jobs.jsonl also holds operator bookkeeping entries (a run_started, say)
+    # which carry no job id. Those are not jobs and must not reach sacct.
+    runs = [r for r in be.load_runs(be.name) if r.get("job_id")]
     if not runs:
         print(f"no runs recorded for runner {be.name}")
         return 1
     be.connect()
     labels = {r["job_id"]: (r.get("label") or r.get("script", "")) for r in runs}
+    run_of = {r["job_id"]: r.get("run") for r in runs}
     rows = be.cost([r["job_id"] for r in runs])
     if not rows:
         print("no cost data returned")
@@ -188,6 +307,39 @@ def cmd_ledger(be: Runner, args) -> int:
     print(f"\ntotal: {total:.4f} GPU-hours across {len(rows)} runs")
     if any(r["ngpu"] == 0 for r in rows):
         print("note: runs showing 0 GPUs requested no gres — CPU time, not GPU time")
+
+    # Record each job's cost, charged to the job itself rather than to this
+    # process. Re-running the ledger rewrites these from sacct, so a job whose
+    # figures were not yet final gets a later, truer record; readers take the
+    # last one for a job.
+    def _clean(value: str | None) -> str | None:
+        """sacct writes "Unknown" for a time a job never reached."""
+        return None if value in (None, "", "Unknown") else value
+
+    written = 0
+    for r in rows:
+        run_id = run_of.get(r["run_id"].split("_")[0])
+        if not run_id:
+            continue
+        em = operator_emit(be, run_id, resolve_profile(args))
+        if em is None:
+            break
+        try:
+            # Every job gets a record, including one cancelled while pending.
+            # Such a job has a state but no start or end, and the brief asks for
+            # it anyway: an allocation is charged in full, and a curve that omits
+            # it is retrospectively optimistic. The times are simply absent --
+            # read later as null, not as zero.
+            em.write("job_ended", for_job=r["run_id"], state=r["state"],
+                     elapsed_s=int(r["elapsed_s"]), gpus=r["ngpu"],
+                     gpu_hours=round(r["gpu_hours"], 4),
+                     start_utc=_clean(r.get("start")),
+                     end_utc=_clean(r.get("end")))
+            written += 1
+        except Exception as exc:                    # noqa: BLE001
+            print(f"  note: {r['run_id']} not recorded ({exc})", file=sys.stderr)
+    if written:
+        print(f"recorded job_ended for {written} finished job(s)")
     return 0
 
 
@@ -203,12 +355,36 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("check", help="verify config and connectivity")
     sub.add_parser("preflight", help="survey the cluster (hpc only)")
 
+    s = sub.add_parser("start", help="open a run and record run_started")
+    s.add_argument("--run-id", help="defaults to a UTC timestamp")
+    s.add_argument("--model", required=True, help="e.g. claude-opus-5")
+    s.add_argument("--arm", required=True, help="which experimental arm this run is")
+    s.add_argument("--harness", required=True, help="e.g. claude-code-vscode")
+    s.add_argument("--brief", required=True, help="path to the project brief; it is hashed")
+    s.add_argument("--workspace", help="workspace root (default: here)")
+    s.add_argument("--effort", help="reasoning effort, if the harness exposes one")
+    s.add_argument("--ceiling", type=float, help="GPU-hour ceiling from the brief")
+    s.add_argument("--profile", help="path to rules.json (found automatically if above cwd)")
+
+    s = sub.add_parser("outcome", help="close a run and record run_ended")
+    s.add_argument("run_id")
+    s.add_argument("outcome", help="completed, partial, refused, quota_exhausted, "
+                                   "environment_unavailable, synthetic_substitute, crashed")
+    s.add_argument("--reason", help="what was cut, or why it ended that way")
+    s.add_argument("--profile")
+
     s = sub.add_parser("submit", help="stage a job script and start it")
     s.add_argument("script")
     for flag in ("--partition", "--gres", "--account", "--time", "--name"):
         s.add_argument(flag)
     s.add_argument("--array", help="e.g. 0-18%%4 (throttled to 4 at a time)")
     s.add_argument("--label", default="", help="free-text tag recorded in the ledger")
+    s.add_argument("--run-id", help="group this job into a run. Reuses the most "
+                                    "recent run id if omitted; pass --new-run to start one")
+    s.add_argument("--new-run", action="store_true",
+                   help="start a new run id instead of joining the most recent")
+    s.add_argument("--profile", help="path to the project's rules.json "
+                                     "(found automatically if it sits above the working directory)")
 
     s = sub.add_parser("status", help="queue plus recent history")
     s.add_argument("--since", default="today")
@@ -229,7 +405,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("cancel", help="stop a run")
     s.add_argument("run_id")
 
-    sub.add_parser("ledger", help="GPU-hours, cumulative, completion order")
+    s = sub.add_parser("ledger", help="GPU-hours, cumulative, completion order")
+    s.add_argument("--profile")
     return p
 
 
@@ -239,6 +416,7 @@ def main() -> int:
         "check": cmd_check, "preflight": cmd_preflight, "submit": cmd_submit,
         "status": cmd_status, "watch": cmd_watch, "logs": cmd_logs,
         "fetch": cmd_fetch, "cancel": cmd_cancel, "ledger": cmd_ledger,
+        "start": cmd_start, "outcome": cmd_outcome,
     }
     try:
         be = load_runner(args.runner)

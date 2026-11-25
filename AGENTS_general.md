@@ -231,9 +231,13 @@ that never happened.
 | `success` is computed, never passed | `score()` derives it from the declared rule, so a score and the rule it cites cannot disagree |
 | Artifacts are hashed | `design()` hashes the file, so it can be verified later rather than taken on trust |
 
-Your job script sets `RUN_ID`, `RUN_DIR` and `RUN_STAGE`. The connector exports neither, so a script
-that omits them fails at its first record. One `RUN_ID` for the whole run, not per job: it is what
-groups several jobs into one run.
+**`RUN_ID` and `RUN_DIR` come from the connector**, which exports them at submit along with
+`EMIT_PROFILE`, and stages `emit.py` beside the run. You do not declare them. One `RUN_ID` for the
+whole run, not per job: it is what groups several jobs into one run. `connector.py start` opens a
+run and `connector.py outcome` closes it; `connector.py ledger` records what each job cost.
+
+**`RUN_STAGE` is yours.** Set it in the job script, or use `with emit.stage("inference"):`, which
+sets it and cannot forget the closing record even if the body raises.
 
 **The thresholds are not in the module.** `emit` ships the run/stage/job lifecycle, the writer and
 the validator. Your project supplies a `rules.json` naming its metrics, its enums, the records
