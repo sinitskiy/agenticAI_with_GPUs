@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .base import (Runner, RunnerError, DONE, FAILED, PENDING,
-                   RUNNING, UNKNOWN, FETCH_DIR)
+                   RUNNING, UNKNOWN, FETCH_DIR, ROOT)
 
 # Slurm states that mean the job is over, one way or another
 _FINISHED_OK = ("COMPLETED",)
@@ -111,6 +111,15 @@ class SlurmSSHRunner(Runner):
         it locally would bake in this machine's paths.
         """
         pairs = [("HPC_PROJECT_DIR", self.project_dir)]
+        # The recording module needs these three and reads them from the
+        # environment, never from a caller. Exported here so a job script that
+        # forgets to declare them still records, instead of failing at its first
+        # record or -- worse -- recording nothing and reading later as absence.
+        if self.run_id:
+            pairs.append(("RUN_ID", self.run_id))
+            pairs.append(("RUN_DIR", f"{self.project_dir}/runs/{self.run_id}"))
+        if self.profile:
+            pairs.append(("EMIT_PROFILE", f"{self.project_dir}/{self.profile.name}"))
         for key in ("hf_home", "pip_cache_dir", "torch_home"):
             if self.cfg.get(key):
                 pairs.append((key.upper(), self.cfg[key]))
@@ -137,6 +146,13 @@ class SlurmSSHRunner(Runner):
         remote = f"{self.project_dir}/jobs/{script.name}"
         self._put(script, remote)
 
+        # Stage the recording module and the project's profile beside the run,
+        # so the job imports the same code the operator reads, and scores
+        # against thresholds that travel with it rather than being retyped.
+        self._put(ROOT / "emit.py", f"{self.project_dir}/lib/emit.py")
+        if self.profile:
+            self._put(self.profile, f"{self.project_dir}/{self.profile.name}")
+
         flags = [
             "--parsable",
             f"--partition={opts.get('partition') or self.cfg.get('partition', 'gpu-short')}",
@@ -162,6 +178,8 @@ class SlurmSSHRunner(Runner):
         run_id = out.split(";")[0]
         self.record_run({
             "job_id": run_id,
+            "run": self.run_id,
+            "profile": self.profile.name if self.profile else None,
             "script": script.name,
             "submitted_utc": datetime.now(timezone.utc).isoformat(),
             "partition": opts.get("partition") or self.cfg.get("partition"),
@@ -288,7 +306,7 @@ class SlurmSSHRunner(Runner):
             secs = _parse_elapsed(elapsed)
             ngpu = _parse_gpu_count(req)
             rows.append({
-                "run_id": job_id, "state": state, "end": end,
+                "run_id": job_id, "state": state, "start": start, "end": end,
                 "elapsed_s": secs, "ngpu": ngpu,
                 "gpu_hours": secs * ngpu / 3600.0,
             })

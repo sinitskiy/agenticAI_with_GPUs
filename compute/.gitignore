@@ -14,5 +14,8 @@ jobs.jsonl
 fetched/
 __pycache__/
 
+# the operator's own emit records, one directory per run
+runs/
+
 # audit trail - local record, not shared
 audit.log
