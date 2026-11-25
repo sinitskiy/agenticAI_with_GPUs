@@ -214,8 +214,9 @@ retry it in a loop, and never let it consume budget.
 ### Record what you produced, as you produce it
 
 `compute/emit.py` is how the rules above stop depending on you remembering them. **Your project's
-`PROJECT.md` says whether to use it.** If it says not to, skip this section: `emit` does nothing
-unless a job calls it.
+own brief says whether to use it** — the computational one, not the scientific one. If it says
+nothing, or says not to, skip this section: `emit` does nothing unless a job calls it, and without a
+project profile it has no record kinds for what a run produces.
 
 `import emit`, then `stage()`, `design()`, `score()`, `cluster()`, `job_cost()`, `run_ended()` and
 `curve()`. Anything else goes through `write(kind, **fields)`, validated against the same schema. A
