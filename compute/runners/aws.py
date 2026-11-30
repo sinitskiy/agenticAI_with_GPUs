@@ -1,49 +1,376 @@
-"""AWS runner — NOT IMPLEMENTED.
+"""AWS runner. EC2, auto-provisioned.
 
-Fill this in against the six methods on `Runner`. Same reasoning as
-`runpod.py`: an honest stub beats an untested implementation.
+Config only supplies region, instance_type, key_name, pem and profile -- no
+AMI, security group or subnet. Those are discovered or created automatically
+at submit time, cached in jobs.jsonl so repeat runs do not recreate them:
 
-Decisions left open, worth settling before writing code:
+  * AMI: looked up live via AWS's own published SSM parameter for the
+    current Deep Learning Base GPU AMI (Ubuntu, NVIDIA driver preinstalled),
+    rather than a hardcoded id that goes stale or is wrong for the region.
+  * VPC/subnet: the account's default VPC and any one of its subnets.
+  * Security group: found by a fixed tag if one already exists from a
+    previous run; otherwise created once, allowing inbound SSH only from
+    this machine's current public IP (fetched at call time, since it is not
+    static).
 
-  * **EC2 or Batch.** EC2 means you manage the instance lifecycle yourself and
-    there is no queue. Batch gives you a queue closer to Slurm's semantics, at
-    the cost of more setup. The `Runner` interface fits either.
-  * **Billing is wall-clock**, as with RunPod — from instance start to
-    termination, including boot and idle. `cancel()` stops the meter.
-  * **GPU instance quota defaults to zero** on new AWS accounts, and raising it
-    is a support request that takes days. Check this before treating AWS as
-    outage insurance; insurance that needs three days' notice is not insurance.
-  * **Credentials never live in connector_config.json.** Use the standard AWS
-    credential chain via `profile`; the config holds only the profile name,
-    region, instance type and the path to a `.pem`.
+EC2, not Batch -- no queue needed, cancel() stops the meter directly.
+One instance per job; run_id returned by submit() is the instance id.
+Billing is wall-clock, launch to termination -- boot and idle included.
+cancel() is destructive: fetch() before cancel() if you want the output.
+GPU quota defaults to zero on new accounts; an over-quota request fails
+immediately at submit(), unlike Slurm which accepts and then never runs it.
 """
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+import time
+import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
-from .base import Runner, RunnerError
+from .base import Runner, RunnerError, DONE, FAILED, PENDING, RUNNING, UNKNOWN, FETCH_DIR
 
-_MSG = ("AWS runner is not implemented yet. "
-        "Use --runner hpc, or implement runners/aws.py.")
+try:
+    import boto3
+    from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
+except ImportError:
+    boto3 = None
+
+_SSH_SENTINEL_DONE = "job.exit"
+_SSH_SENTINEL_PID = "job.pid"
+_SSH_SENTINEL_LOG = "job.log"
+_SG_NAME = "agenticai-connector-ssh"
+
+_GPU_COUNTS = {
+    "g4dn.xlarge": 1, "g4dn.2xlarge": 1, "g4dn.4xlarge": 1,
+    "g5.xlarge": 1, "g5.2xlarge": 1, "g5.4xlarge": 1, "g5.12xlarge": 4,
+    "p3.2xlarge": 1, "p3.8xlarge": 4, "p4d.24xlarge": 8,
+}
+
+_DLAMI_SSM_PARAM = ("/aws/service/deeplearning/ami/x86_64/"
+                    "base-oss-nvidia-driver-gpu-ubuntu-22.04/latest/ami-id")
+
+_QUOTA_ERRORS = {"VcpuLimitExceeded", "InstanceLimitExceeded", "InsufficientInstanceCapacity"}
 
 
 class EC2Runner(Runner):
     name = "aws"
 
+    REQUIRED = ("region", "instance_type", "key_name", "pem", "profile")
+
     def connect(self) -> None:
-        raise RunnerError(_MSG)
+        if boto3 is None:
+            raise RunnerError("boto3 is not installed. `pip3 install boto3` to use --runner aws.")
+
+        missing = [k for k in self.REQUIRED if not self.cfg.get(k)]
+        if missing:
+            raise RunnerError(
+                f"connector_config.json -> runners.aws is missing: {', '.join(missing)}")
+
+        key = Path(os.path.expanduser(self.cfg["pem"]))
+        if not key.exists():
+            raise RunnerError(f".pem not found: {key}")
+        if shutil.which("ssh") is None:
+            raise RunnerError("`ssh` not found on PATH.")
+        if (key.stat().st_mode & 0o077) and os.name != "nt":
+            raise RunnerError(f"{key} is readable by group/other. Fix with: chmod 600 {key}")
+
+        self.key = str(key)
+        self.ssh_user = self.cfg.get("ssh_user", "ubuntu")
+
+        try:
+            session = boto3.Session(profile_name=self.cfg["profile"])
+            self.ec2 = session.client("ec2", region_name=self.cfg["region"])
+            self.ssm = session.client("ssm", region_name=self.cfg["region"])
+            self.ec2.describe_availability_zones()
+        except NoCredentialsError as e:
+            raise RunnerError(
+                f"no credentials for profile '{self.cfg['profile']}'. "
+                f"Set up with: aws configure --profile {self.cfg['profile']}") from e
+        except (ClientError, BotoCoreError) as e:
+            raise RunnerError(f"cannot reach AWS as configured: {e}") from e
+
+        self.audit("connect", f"profile={self.cfg['profile']} region={self.cfg['region']}", 0)
+
+    def describe(self) -> str:
+        return (f"aws  profile={self.cfg.get('profile')}  region={self.cfg.get('region')}  "
+                f"instance_type={self.cfg.get('instance_type')}")
+
+    def _latest_ami(self) -> str:
+        resp = self.ssm.get_parameter(Name=_DLAMI_SSM_PARAM)
+        return resp["Parameter"]["Value"]
+
+    def _default_subnet(self):
+        vpcs = self.ec2.describe_vpcs(Filters=[{"Name": "is-default", "Values": ["true"]}])
+        if not vpcs["Vpcs"]:
+            raise RunnerError("no default VPC on this account -- a subnet must be created manually.")
+        vpc_id = vpcs["Vpcs"][0]["VpcId"]
+        subnets = self.ec2.describe_subnets(
+            Filters=[{"Name": "vpc-id", "Values": [vpc_id]}, {"Name": "default-for-az", "Values": ["true"]}])
+        if not subnets["Subnets"]:
+            raise RunnerError(f"default VPC {vpc_id} has no default subnet.")
+        return subnets["Subnets"][0]["SubnetId"], vpc_id
+
+    def _my_ip(self) -> str:
+        with urllib.request.urlopen("https://checkip.amazonaws.com", timeout=10) as r:
+            return r.read().decode().strip() + "/32"
+
+    def _security_group(self, vpc_id: str) -> str:
+        existing = self.ec2.describe_security_groups(
+            Filters=[{"Name": "group-name", "Values": [_SG_NAME]}, {"Name": "vpc-id", "Values": [vpc_id]}])
+        if existing["SecurityGroups"]:
+            sg_id = existing["SecurityGroups"][0]["GroupId"]
+            my_ip = self._my_ip()
+            try:
+                self.ec2.authorize_security_group_ingress(
+                    GroupId=sg_id, IpPermissions=[{
+                        "IpProtocol": "tcp", "FromPort": 22, "ToPort": 22,
+                        "IpRanges": [{"CidrIp": my_ip}],
+                    }])
+            except ClientError as e:
+                if "InvalidPermission.Duplicate" not in str(e):
+                    raise
+            return sg_id
+
+        my_ip = self._my_ip()
+        created = self.ec2.create_security_group(
+            GroupName=_SG_NAME, Description="SSH access for the agentic-AI compute connector",
+            VpcId=vpc_id)
+        sg_id = created["GroupId"]
+        self.ec2.authorize_security_group_ingress(
+            GroupId=sg_id, IpPermissions=[{
+                "IpProtocol": "tcp", "FromPort": 22, "ToPort": 22,
+                "IpRanges": [{"CidrIp": my_ip}],
+            }])
+        self.audit("provision", f"created security group {sg_id} for {my_ip}", 0)
+        return sg_id
+
+    def _ssh_args(self, ip: str):
+        return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
+                "-o", "StrictHostKeyChecking=accept-new", "-i", self.key,
+                f"{self.ssh_user}@{ip}"]
+
+    def _scp_args(self, ip: str):
+        return ["scp", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
+                "-o", "StrictHostKeyChecking=accept-new", "-i", self.key]
+
+    def _remote(self, ip, command, *, stdin=None, check=False, timeout=60, action="remote"):
+        proc = subprocess.run(
+            self._ssh_args(ip) + [command],
+            input=stdin.encode("utf-8") if stdin is not None else None,
+            capture_output=True, timeout=timeout,
+        )
+        out = (proc.stdout or b"").decode("utf-8", errors="replace")
+        err = (proc.stderr or b"").decode("utf-8", errors="replace")
+        self.audit(action, f"{ip} {command[:120]}".strip(), proc.returncode)
+        if check and proc.returncode != 0:
+            raise RunnerError(f"remote command failed on {ip} ({proc.returncode}): {err.strip()}")
+        proc.stdout, proc.stderr = out, err
+        return proc
+
+    def _wait_for_ssh(self, ip, timeout=180):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if self._remote(ip, "echo ok", timeout=10, action="probe").returncode == 0:
+                return True
+            time.sleep(5)
+        return False
+
+    def _instance_state(self, run_id):
+        try:
+            resp = self.ec2.describe_instances(InstanceIds=[run_id])
+        except ClientError as e:
+            if "InvalidInstanceID.NotFound" in str(e):
+                return "terminated", None
+            raise RunnerError(f"describe_instances failed for {run_id}: {e}") from e
+        reservations = resp.get("Reservations", [])
+        if not reservations or not reservations[0].get("Instances"):
+            return "terminated", None
+        inst = reservations[0]["Instances"][0]
+        return inst["State"]["Name"], inst.get("PublicIpAddress")
+
+    def _find_ip(self, run_id):
+        for rec in self.load_runs(self.name):
+            if rec.get("job_id") == run_id and rec.get("public_ip"):
+                return rec["public_ip"]
+        _, ip = self._instance_state(run_id)
+        return ip
 
     def submit(self, script: Path, opts: dict) -> str:
-        raise RunnerError(_MSG)
+        if not script.exists():
+            raise RunnerError(f"script not found: {script}")
+
+        instance_type = opts.get("instance_type") or self.cfg["instance_type"]
+        ami = self._latest_ami()
+        subnet_id, vpc_id = self._default_subnet()
+        sg_id = self._security_group(vpc_id)
+
+        try:
+            resp = self.ec2.run_instances(
+                ImageId=ami, InstanceType=instance_type, KeyName=self.cfg["key_name"],
+                SecurityGroupIds=[sg_id], SubnetId=subnet_id, MinCount=1, MaxCount=1,
+                BlockDeviceMappings=[{"DeviceName": "/dev/sda1",
+                                      "Ebs": {"VolumeSize": self.cfg.get("root_volume_gb", 100),
+                                             "DeleteOnTermination": True}}],
+                TagSpecifications=[{"ResourceType": "instance",
+                                    "Tags": [{"Key": "Name", "Value": f"job-{script.stem}"}]}],
+            )
+        except ClientError as e:
+            code = e.response.get("Error", {}).get("Code", "")
+            if code in _QUOTA_ERRORS:
+                raise RunnerError(
+                    f"{code}: AWS will not satisfy this request. GPU instance quota "
+                    f"defaults to 0 on new accounts -- the increase is a support ticket "
+                    f"that can take days to approve. Check Service Quotas -> EC2 -> "
+                    f"'Running On-Demand G and VT instances' before relying on AWS as "
+                    f"a same-day fallback.") from e
+            raise RunnerError(f"run_instances rejected the request: {e}") from e
+
+        run_id = resp["Instances"][0]["InstanceId"]
+        self.audit("submit", f"{run_id} {instance_type} ami={ami}", 0)
+
+        ip = None
+        deadline = time.time() + 180
+        while time.time() < deadline:
+            state, ip = self._instance_state(run_id)
+            if state == "running" and ip:
+                break
+            time.sleep(5)
+        if not ip:
+            raise RunnerError(f"{run_id} did not reach running+IP within 180s.")
+
+        self.record_run({
+            "job_id": run_id, "script": script.name, "instance_type": instance_type,
+            "ami": ami, "security_group": sg_id, "subnet": subnet_id, "public_ip": ip,
+            "submitted_utc": datetime.now(timezone.utc).isoformat(),
+            "label": opts.get("label") or "",
+        })
+
+        if not self._wait_for_ssh(ip):
+            raise RunnerError(f"{run_id} running at {ip} but SSH never came up -- "
+                              f"check the security group allows inbound 22 from this IP.")
+
+        remote_script = f"/home/{self.ssh_user}/job.sh"
+        text = script.read_text(encoding="utf-8").replace("\r\n", "\n")
+        self._remote(ip, f"cat > {remote_script} && chmod +x {remote_script}",
+                    stdin=text, check=True, action="push")
+
+        if self.profile is not None and self.profile.exists():
+            self._remote(ip, f"cat > /home/{self.ssh_user}/emit_profile.json",
+                        stdin=self.profile.read_text(encoding="utf-8"),
+                        check=True, action="push")
+
+        run_id_env = f'RUN_ID="{self.run_id}" ' if self.run_id else ""
+        self._remote(
+            ip,
+            f"nohup bash -lc '{run_id_env}{remote_script} "
+            f"> /home/{self.ssh_user}/{_SSH_SENTINEL_LOG} 2>&1; "
+            f"echo $? > /home/{self.ssh_user}/{_SSH_SENTINEL_DONE}' "
+            f">/dev/null 2>&1 & echo $! > /home/{self.ssh_user}/{_SSH_SENTINEL_PID}",
+            check=True, action="start",
+        )
+        return run_id
 
     def status(self, run_id: str) -> str:
-        raise RunnerError(_MSG)
+        state, ip = self._instance_state(run_id)
+        if state == "pending":
+            return PENDING
+        if state == "terminated":
+            return UNKNOWN
+        if state in ("shutting-down", "stopped", "stopping"):
+            return PENDING
+        if state != "running" or not ip:
+            return UNKNOWN
+
+        if self._remote(ip, "echo ok", timeout=10, action="status").returncode != 0:
+            return PENDING
+
+        exit_code = self._remote(
+            ip, f"cat /home/{self.ssh_user}/{_SSH_SENTINEL_DONE} 2>/dev/null",
+            action="status").stdout.strip()
+        if exit_code != "":
+            return DONE if exit_code == "0" else FAILED
+
+        alive = self._remote(
+            ip, f"kill -0 $(cat /home/{self.ssh_user}/{_SSH_SENTINEL_PID} 2>/dev/null) 2>/dev/null",
+            action="status")
+        return RUNNING if alive.returncode == 0 else FAILED
 
     def logs(self, run_id: str, tail: int = 0) -> str:
-        raise RunnerError(_MSG)
+        ip = self._find_ip(run_id)
+        if not ip:
+            return f"no IP on record for {run_id}"
+        path = f"/home/{self.ssh_user}/{_SSH_SENTINEL_LOG}"
+        cmd = f"tail -n {tail} {path}" if tail else f"cat {path}"
+        proc = self._remote(ip, cmd, timeout=60, action="logs")
+        return proc.stdout or f"no log yet at {path}"
 
-    def fetch(self, run_id: str, dest: Path) -> list[Path]:
-        raise RunnerError(_MSG)
+    def fetch(self, run_id: str, dest: Path = None):
+        ip = self._find_ip(run_id)
+        if not ip:
+            raise RunnerError(f"no IP on record for {run_id}; cannot fetch")
+        dest = Path(dest or FETCH_DIR) / run_id
+        dest.mkdir(parents=True, exist_ok=True)
+
+        got = []
+        for remote_name in (_SSH_SENTINEL_LOG, _SSH_SENTINEL_DONE):
+            local = dest / remote_name
+            proc = subprocess.run(
+                self._scp_args(ip) + [f"{self.ssh_user}@{ip}:/home/{self.ssh_user}/{remote_name}",
+                                      str(local)], capture_output=True, timeout=120)
+            if proc.returncode == 0 and local.exists():
+                got.append(local)
+
+        has_outputs = self._remote(
+            ip, f"test -d /home/{self.ssh_user}/outputs && echo yes", action="fetch").stdout.strip()
+        if has_outputs == "yes":
+            proc = subprocess.run(
+                self._scp_args(ip) + ["-r", f"{self.ssh_user}@{ip}:/home/{self.ssh_user}/outputs",
+                                      str(dest)], capture_output=True, timeout=600)
+            if proc.returncode == 0:
+                got.extend(p for p in (dest / "outputs").rglob("*") if p.is_file())
+
+        self.audit("fetch", f"{run_id} -> {len(got)} file(s)", 0)
+        return got
 
     def cancel(self, run_id: str) -> None:
-        raise RunnerError(_MSG)
+        try:
+            self.ec2.terminate_instances(InstanceIds=[run_id])
+        except ClientError as e:
+            raise RunnerError(f"terminate_instances failed for {run_id}: {e}") from e
+        self.record_run({"event": "terminated", "job_id": run_id,
+                         "terminated_utc": datetime.now(timezone.utc).isoformat()})
+        self.audit("cancel", run_id, 0)
+
+    def cost(self, run_ids):
+        if not run_ids:
+            return []
+        records = self.load_runs(self.name)
+        launched, terminated = {}, {}
+        for rec in records:
+            jid = rec.get("job_id")
+            if jid in run_ids and rec.get("submitted_utc"):
+                launched[jid] = (rec["submitted_utc"], rec.get("instance_type", ""))
+            if jid in run_ids and rec.get("event") == "terminated":
+                terminated[jid] = rec["terminated_utc"]
+
+        rows, now = [], datetime.now(timezone.utc)
+        for run_id in run_ids:
+            if run_id not in launched:
+                continue
+            start_s, instance_type = launched[run_id]
+            start = datetime.fromisoformat(start_s)
+            if run_id in terminated:
+                end, state = datetime.fromisoformat(terminated[run_id]), "terminated"
+            else:
+                state, _ = self._instance_state(run_id)
+                end = now
+            secs = max(0.0, (end - start).total_seconds())
+            ngpu = _GPU_COUNTS.get(instance_type, 1)
+            rows.append({"run_id": run_id, "state": state, "end": end.isoformat(),          
+			 "elapsed_s": secs, "ngpu": ngpu, "gpu_hours": secs * ngpu / 3600.0})
+        return rows
+
+
