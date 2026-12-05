@@ -68,27 +68,31 @@ class SlurmSSHRunner(Runner):
 
     # -------------------------------------------------------------- plumbing
 
-    def _ssh_args(self) -> list[str]:
-        return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20",
-                "-o", "ServerAliveInterval=30", "-i", self.key, self.target]
-
     def _exec(self, args: list[str], stdin: str | None, timeout: int):
         """Talk to the child in binary, always.
-
+ 
         With text=True, Python opens the stdin pipe in text mode and on Windows
         rewrites every \\n back to \\r\\n — silently reintroducing DOS line
         endings into scripts we just stripped them from, which sbatch rejects.
         """
-        proc = subprocess.run(
-            args,
-            input=stdin.encode("utf-8") if stdin is not None else None,
-            capture_output=True,
-            timeout=timeout,
-        )
+        try:
+            proc = subprocess.run(
+                args,
+                input=stdin.encode("utf-8") if stdin is not None else None,
+                capture_output=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            # TimeoutExpired carries the full argv, which includes the private
+            # key path and the login account. Report the timeout only, so a
+            # traceback never discloses either.
+            raise RunnerError(
+                f"remote command timed out after {timeout}s"
+            ) from None
         proc.stdout = (proc.stdout or b"").decode("utf-8", errors="replace")
         proc.stderr = (proc.stderr or b"").decode("utf-8", errors="replace")
         return proc
-
+     
     def _run(self, command: str, *, stdin: str | None = None,
              check: bool = True, timeout: int = 300, action: str = "remote"):
         """Every command to the cluster goes through here, so every command is logged.
