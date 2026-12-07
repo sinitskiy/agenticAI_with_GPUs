@@ -1,43 +1,19 @@
-<!-- version: agents-hpc-v2  draft 2026-11-14 -->
-<!-- Manually edited by AVS. Specific to the Explorer HPC cluster at Northeastern University. Not relevant to AWS or RunPod. -->
+<!-- version: agents-hpc-v3  draft 2026-12-07 -->
+<!-- Split from agents-hpc-v2 (manually edited by AVS) for plans/subtasks13.md item 4. This file holds
+     what is true of any Slurm cluster; the Explorer-only facts moved to AGENTS_explorer.md. Carried
+     text is unchanged except that "this cluster" now reads "Explorer" where it meant Explorer. -->
 
-# GPU execution on the Explorer HPC cluster
+# GPU execution on a Slurm HPC cluster
 
-Read `AGENTS_general.md` and `AGENTS_gpu.md` first. This file holds only what is true of Explorer
-and of Slurm, and governs where it and those two disagree.
-
-## Cluster facts
-
-| | |
-|---|---|
-| Cluster | NEU Explorer, Rocky Linux 9.7, Slurm 23.11.6 |
-| Login node | `explorer-01` — **no GPU**. Never run computation here. Heavy imports (torch, jax) are killed with exit 137. |
-| GPU partitions | `gpu` (8 h), `gpu-short` (2 h), `gpu-interactive` (2 h), `courses-gpu` (24 h) |
-| Default partition | `short` — **CPU only**. Always pass `--partition` explicitly. |
-| Storage | `/home` and `/scratch`. **There is no `/work`.** |
+Read `AGENTS_general.md` and `AGENTS_gpu.md` first. This file holds what is true of Slurm clusters
+in general, and governs where it and those two disagree. **On the Explorer cluster, also read
+`AGENTS_explorer.md`**, which holds that cluster's own facts and governs where it and this file
+disagree.
 
 ## Constraints that cause silent failures
 
-**GPU type.** A plain `--gres=gpu:1` may land on a V100 or T4 — compute capability 7.0/7.5, which may be insufficient for your purpose (no
-bfloat16, no Flash-Attention kernels). Request `--gres=gpu:a100:1` or `--gres=gpu:h200:1` if you need A100 or H200, respectively.
-Request them only if you really need them; other GPUs are easier to get. The full order to ask in is `gpu:h200:1`, then `gpu:a100:1`, then `gpu:v100-sxm2:1`. The last is
-fp32 only; if you run on it, say so in every number you report.
-
-**An over-quota GPU request does not fail.** `sbatch` returns success and a job ID, then the job
-pends on `QOSMaxGRESPerJob` indefinitely. "Submitted OK" is not a success signal: poll the pending
-reason.
-
 **Walltime is a hard kill.** Slurm terminates at the limit with no grace period. Anything longer
 than the partition limit must checkpoint to disk and be restartable from that checkpoint.
-
-**Quota.** Filesystem free space is not your quota. Check the real limit before downloading, and
-redirect caches off `/home`:
-
-```bash
-export HF_HOME=/scratch/$USER/hf
-export PIP_CACHE_DIR=/scratch/$USER/pip
-export TORCH_HOME=/scratch/$USER/torch
-```
 
 **Line endings.** A Windows-authored script reaches the cluster with CRLF and `sbatch` rejects it.
 `connector.py submit` strips this; by hand, use `tr -d '\r'`.
@@ -54,7 +30,7 @@ On the other hand, this may result in wasting time on pending ("PD") jobs before
 
 Asking for longer allocations and running several tasks on them may work better in order not to spend time on pending jobs.
 
-The cheaper the GPU type, the easier it is to get it. The partition `courses-gpu` usually has no queue, 24 hour run limit, but GPUs are less powerful there.
+The cheaper the GPU type, the easier it is to get it.
 
 ## Environment
 
@@ -65,10 +41,6 @@ apptainer exec --nv /path/to/image.sif python your_script.py
 ```
 
 `--nv` exposes the GPU. Without it the container sees no device.
-
-Compute nodes have outbound internet (PyPI, Hugging Face, GitHub all reachable), so a missing package
-can be installed inside a job — but prefer baking it into the image, and prefer a CPU-only job for
-any install or verification step, which costs zero GPU-hours.
 
 ## Job scripts
 
@@ -83,7 +55,7 @@ Every job script should:
 - where a sampler runs, clean it up with `trap cleanup EXIT TERM INT` — and kill the sampler's
   **children** (`pkill -P "$p"`) before the sampler itself, or orphaned `sleep`/`nvidia-smi`
   processes keep the job cgroup alive and Slurm bills you for minutes after your last line of work.
-  This has cost real GPU-hours on this cluster.
+  This has cost real GPU-hours on Explorer.
 
 `telemetry_demo.sbatch` is the reference skeleton and has the orphaned-child bug; fix it rather than
 copying it.
@@ -124,7 +96,7 @@ The other survival rules are in `AGENTS_general.md` and `AGENTS_gpu.md`.
 |---|---|
 | Author job scripts with LF endings, or strip CR before submitting. | A Windows-authored script reaches the cluster with CRLF and `sbatch` rejects it. `connector.py submit` strips it; by hand it does not get stripped. |
 | When picking a job's log to read as current, distinguish "still running, has not printed its summary yet" from "finished without ever printing one." Do not fall back to "the last log with records," since a live job with no summary yet is not the same as a dead one. | A dry run's monitoring logic picked a dead job's log instead of a live job's on four cells, because the live job had not yet printed its CELL SUMMARY line. Had the live job died before summarizing, its entire output would have been silently lost. |
-| A cancelled job still holds the GPU for Slurm's kill grace period (observed as a fixed ~601s gap on this cluster), during which real work can still land. Charge a cancelled job for the full duration it held the GPU, not only the duration Slurm's own accounting billed. | Two cancelled jobs each showed an identical 601s unbilled gap; one of them had banked real output (a completed round) inside that gap, which a naive ledger reading Slurm's billed time alone would have missed entirely. |
+| A cancelled job still holds the GPU for Slurm's kill grace period (observed as a fixed ~601s gap on Explorer), during which real work can still land. Charge a cancelled job for the full duration it held the GPU, not only the duration Slurm's own accounting billed. | Two cancelled jobs each showed an identical 601s unbilled gap; one of them had banked real output (a completed round) inside that gap, which a naive ledger reading Slurm's billed time alone would have missed entirely. |
 
 ## Additional SLURM and HPC safeguards
 

@@ -8,8 +8,8 @@ description: Build a working Python + CUDA environment for a cloned repository o
 *The YAML header above is Claude Code's auto-discovery metadata. If your tool does not use it, ignore it and read on — the rest of this file is tool-neutral.*
 
 **Scope.** Getting a repository's code to import and run on a GPU. Not the science, and not job
-submission — for reaching a GPU at all, see `AGENTS_gpu.md`, the backend file (`AGENTS_hpc.md` or
-`AGENTS_aws.md`) and `connector.py`.
+submission — for reaching a GPU at all, see `AGENTS_gpu.md`, the backend file (`AGENTS_hpc.md`, with
+`AGENTS_explorer.md` on Explorer, or `AGENTS_aws.md`) and `connector.py`.
 
 **This is scaffolding, and it should be declared as such.** It is classified as a survival
 guardrail: without it runs die in setup rather than producing numbers. If you use it, say in your
@@ -97,7 +97,7 @@ against one may surprise you on the other.
 ## 4. Build
 
 **Redirect every cache off the quota-limited home volume, first, before installing anything.**
-The exports for Explorer are in `AGENTS_hpc.md` under Quota; do that before the first install.
+The exports for Explorer are in `AGENTS_explorer.md` under Quota; do that before the first install.
 
 ### Apptainer on Explorer
 
@@ -145,7 +145,7 @@ Verify completeness by size or checksum before requesting a GPU. A truncated che
 deep inside a running job, after the queue wait, which is the most expensive place to discover it.
 
 Compute nodes on Explorer do have outbound internet, so a missing package *can* be installed
-inside a job, but that spends GPU time on bandwidth. Prefer pre-staging. See `AGENTS_hpc.md`.
+inside a job, but that spends GPU time on bandwidth. Prefer pre-staging. See `AGENTS_explorer.md`.
 
 ---
 
@@ -203,15 +203,15 @@ that produced it is not reproducible.
 
 | Symptom | Cause |
 |---|---|
-| `No module named 'torch'` on a compute node | No system PyTorch. Expected — build an env or use a container. |
+| `No module named '<pkg>'` on a compute node | Nothing is installed system-wide on the bare node. First list what the env or container you meant to run in already has, with its own interpreter (`AGENTS_gpu.md`); build or install only what is genuinely absent there. |
 | `docker: command not found`, or permission errors | Docker needs root and never works on Explorer. Use Apptainer. |
 | Container cannot see your files | Missing `-B /scratch:/scratch` or equivalent bind. |
 | Job killed during setup | Held an idle GPU. Build on a CPU node. |
 | Build takes 40 min instead of 6 | `APPTAINER_TMPDIR` on a network volume. Point it at `/tmp`. |
-| Quota errors mid-install | Caches on `/home` (75 GB, fixed, cannot be raised). Redirect them per `AGENTS_hpc.md`. |
+| Quota errors mid-install | Caches on `/home` (75 GB, fixed, cannot be raised). Redirect them per `AGENTS_explorer.md`. |
 | Image or data vanished | `/scratch` is purged monthly and not backed up. |
 | Pod billed far more than the work took | Boot and idle time bill too. Terminate explicitly. |
 
-Three Slurm symptoms that used to be listed here are now in `AGENTS_hpc.md`, which is the single
-source for them: `sbatch` rejecting a CRLF script, a bf16 failure from landing on cc 7.0/7.5, and
+Three Slurm symptoms that used to be listed here are now in `AGENTS_hpc.md` and `AGENTS_explorer.md`,
+which are the single source for them: `sbatch` rejecting a CRLF script, a bf16 failure from landing on cc 7.0/7.5, and
 an over-quota request that pends forever instead of failing.

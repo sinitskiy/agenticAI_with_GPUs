@@ -1,4 +1,4 @@
-<!-- version: agents-gpu-v2  draft 2026-11-14 -->
+<!-- version: agents-gpu-v3  draft 2026-12-07 -->
 <!-- Manually edited by AVS. Applies to any run that sends work to an external GPU, whichever backend.
      Not relevant to projects that use no GPU. -->
 
@@ -124,6 +124,35 @@ ones that are only relevant when work is sent to a GPU.
 ## Additional GPU environment and runtime checks
 
 - Before installing GPU packages, verify the active Python interpreter and package destination. Use the intended environment's explicit Python path when activation is unreliable, and prevent incompatible user-site packages from taking precedence.
+- **Do not reinstall what the environment already has.** Before installing anything, list what is
+  already present, using the interpreter the job will use:
+
+  ```bash
+  "$PY" -m pip list --format=freeze          # uv: uv pip freeze --python "$PY"
+  ```
+
+  Run this where it costs no GPU time (on Slurm, a CPU-only job, not the login node). Whatever is
+  already installed and satisfies what the repo declares is used as it stands: do not install,
+  upgrade or reinstall it, and say in your report what you found and reused. This applies to every
+  package, not only the large frameworks; for system software such as CUDA and compilers, the
+  `module load` rule above applies instead.
+
+  When you install what is genuinely missing, constrain the installer to the versions already
+  present so it cannot replace them:
+
+  ```bash
+  "$PY" -m pip list --format=freeze > constraints.txt
+  "$PY" -m pip install -c constraints.txt -r requirements.txt   # or -e ., whichever the repo uses
+  ```
+
+  With uv, `uv pip freeze` and `uv pip install --constraint` are the equivalents. A constraints
+  file takes only `name==version` lines, so drop anything else the freeze emits, such as editable
+  entries.
+
+  If the resolver then reports a conflict, something already installed genuinely does not fit what
+  the repo needs. Report which package and which two versions, and decide explicitly; do not drop
+  the constraint and let the resolver pick a new build. This does not override a repo's own
+  installer that builds a fresh environment with its own pins.
 - Verify the GPU driver, CUDA runtime, and framework build are compatible before launching expensive jobs. Run a small GPU smoke test first.
 - Before starting a long training run, record the acceptance criteria, checkpoint strategy, and stopping conditions. Report whether the trained model passed the specified gate rather than judging success by epoch count alone.
 - Record GPU allocation time for successful, failed, and retried jobs; do not omit setup time run on a GPU node or unsuccessful attempts.
