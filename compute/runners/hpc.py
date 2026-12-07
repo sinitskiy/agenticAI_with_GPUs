@@ -68,6 +68,10 @@ class SlurmSSHRunner(Runner):
 
     # -------------------------------------------------------------- plumbing
 
+    def _ssh_args(self) -> list[str]:
+        return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20",
+                "-o", "ServerAliveInterval=30", "-i", self.key, self.target]
+
     def _exec(self, args: list[str], stdin: str | None, timeout: int):
         """Talk to the child in binary, always.
  
