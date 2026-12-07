@@ -61,7 +61,8 @@ sacctmgr show assoc user=$USER format=account%40
 | `compute/emit_drip.sbatch` | slow writer, to check a long run keeps recording |
 | `AGENTS_general.md` | Brief: workspace, reporting rules R0-R8, survival rules for any run |
 | `AGENTS_gpu.md` | Brief: the connector, and survival rules for external GPU work |
-| `AGENTS_hpc.md` | Brief: Explorer and Slurm |
+| `AGENTS_hpc.md` | Brief: Slurm clusters in general |
+| `AGENTS_explorer.md` | Brief: the Explorer cluster |
 | `AGENTS_aws.md` | Brief: AWS, currently a placeholder |
 | `.claude/skills/` | reusable procedures, one directory each. Not Claude-specific — plain markdown with a short header. Start with `gpu-env-build` for environment setup |
 | `compute/RUNBOOK_hpc.md` | Explorer: SSH keys, first job, monitoring, troubleshooting |
@@ -94,7 +95,7 @@ produced the numbers that follow.
 you want: `--gres=gpu:h200:1` or `--gres=gpu:a100:1`. A100 and H200 need no special request.
 
 *The four items in this section are for a human setting the repo up. An agent gets them from
-`AGENTS_hpc.md`, which is the single source; do not edit one without the other.*
+`AGENTS_hpc.md` and `AGENTS_explorer.md`, which are the single source; do not edit one without the other.*
 
 **An over-quota GPU request does not fail — it pends forever.** `sbatch` returns success *and a
 job ID*, then the job sits on `Reason=QOSMaxGRESPerJob` indefinitely. "Submitted OK" is not a

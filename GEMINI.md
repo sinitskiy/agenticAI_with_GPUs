@@ -2,8 +2,8 @@
 
 See [AGENTS.md](AGENTS.md). One copy, so every agent reads the same thing.
 
-The run brief is `AGENTS_general.md`, `AGENTS_gpu.md` and the backend file (`AGENTS_hpc.md` or
-`AGENTS_aws.md`), plus the project's own `AGENTS_project.md`. Read those; this file restates
+The run brief is `AGENTS_general.md`, `AGENTS_gpu.md` and the backend file (`AGENTS_hpc.md`, with
+`AGENTS_explorer.md` on Explorer, or `AGENTS_aws.md`), plus the project's own `AGENTS_project.md`. Read those; this file restates
 nothing from them on purpose.
 
 **Reusable procedures** live in `.claude/skills/` — plain markdown, not Claude-specific. List the

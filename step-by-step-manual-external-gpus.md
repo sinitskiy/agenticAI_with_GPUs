@@ -114,7 +114,7 @@ ran, which the run report asks for. Route A gives you working software but no ve
 write down the date you downloaded it.
 
 > The connector also holds the shared instruction files the AI reads (`AGENTS_general.md`,
-> `AGENTS_gpu.md`, `AGENTS_hpc.md`). You do not open them yourself; your project's input file tells
+> `AGENTS_gpu.md`, `AGENTS_hpc.md`, `AGENTS_explorer.md`). You do not open them yourself; your project's input file tells
 > the AI to read them. **Do not edit them.**
 
 ---

@@ -5,17 +5,18 @@ auto-discovers the skills below, so there is one copy of everything.
 
 ## The brief files in this repository
 
-Four of the five parts of a run brief live here, because they apply to more than one project. The
-fifth is project-specific and lives in the project's own repository.
+Five of the parts of a run brief live here, because they apply to more than one project. The
+project-specific part lives in the project's own repository.
 
 | File | Covers |
 |---|---|
 | `AGENTS_general.md` | Workspace, reporting rules R0 to R8, survival rules that apply to any run |
 | `AGENTS_gpu.md` | The connector, and survival rules for work sent to an external GPU |
-| `AGENTS_hpc.md` | The Explorer cluster and Slurm |
+| `AGENTS_hpc.md` | Slurm clusters in general |
+| `AGENTS_explorer.md` | The Explorer cluster: its partitions, GPU types, storage and quota |
 | `AGENTS_aws.md` | AWS, currently a placeholder |
 
-**These four are the single source of truth for how a run is conducted.** Nothing in this guide,
+**These five are the single source of truth for how a run is conducted.** Nothing in this guide,
 in `GEMINI.md`, in the skills or in `README.md` restates them; where one of those files needs a
 rule, it links here. If you find the same rule written twice with different wording, that is a
 defect: report it rather than choosing.
