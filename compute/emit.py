@@ -151,6 +151,12 @@ ENVELOPE = ("schema", "seq", "utc", "kind", "run", "job_id", "stage")
 #: scRMSD_A, the other plddt and scrmsd_angstrom, for the same quantities.
 METRICS: tuple[str, ...] = ()
 
+#: metric name -> (low, high), inclusive. A profile declares one by giving an
+#: object with "name" and "range" in place of a bare metric name. Checked in
+#: score(), because a value on the wrong scale is not an unknown metric and
+#: nothing else in the engine looks at magnitudes.
+BOUNDS: dict[str, tuple[float, float]] = {}
+
 #: field name -> allowed values. Checked generically by check().
 ENUMS: dict[str, tuple[str, ...]] = {}
 
@@ -341,7 +347,7 @@ def load_profile(path: str | Path | None = None, *, required: bool = False) -> d
     False. Loading twice replaces the previous registration rather than merging,
     so a profile is never half-applied.
     """
-    global METRICS, ENUMS, RULES, SEQ_SOURCES, PROFILE_SHA256, PROFILE_NAME
+    global METRICS, BOUNDS, ENUMS, RULES, SEQ_SOURCES, PROFILE_SHA256, PROFILE_NAME
 
     p = Path(path) if path else _discover_profile()
     if p is None or not p.is_file():
@@ -358,7 +364,22 @@ def load_profile(path: str | Path | None = None, *, required: bool = False) -> d
     except json.JSONDecodeError as e:
         raise SpecError(f"{p}: not valid JSON: {e}") from e
 
-    metrics = tuple(profile.get("metrics", ()))
+    metrics, bounds = [], {}
+    for entry in profile.get("metrics", ()):
+        if isinstance(entry, str):
+            metrics.append(entry)
+            continue
+        try:
+            name, (low, high) = entry["name"], entry["range"]
+        except (TypeError, KeyError, ValueError) as e:
+            raise SpecError(
+                f"{p}: a metric is either a name, or an object carrying "
+                f"\"name\" and \"range\": [low, high]. Got {entry!r}") from e
+        if not low < high:
+            raise SpecError(f"{p}: metric {name!r} has range [{low}, {high}]")
+        metrics.append(name)
+        bounds[name] = (float(low), float(high))
+    metrics = tuple(metrics)
     enums = {k: tuple(v) for k, v in (profile.get("enums") or {}).items()}
     rules = dict(profile.get("rules") or {})
 
@@ -379,6 +400,7 @@ def load_profile(path: str | Path | None = None, *, required: bool = False) -> d
     KINDS["rule_declared"] = (req, opt + tuple(sorted(extra)))
 
     METRICS = metrics
+    BOUNDS = bounds
     ENUMS = enums
     RULES = rules
     SEQ_SOURCES = enums.get("seq_source", ())
@@ -608,14 +630,14 @@ def score(design_id: str, seq_idx: int, seq_source: str | None = None,
           rule_id: str | None = None, note: str | None = None, **metrics) -> dict:
     """Record one scored sequence. `success` is computed, never passed in.
 
-    `rule_id` defaults to the profile's first rule; `seq_source` to its first
-    declared value, where the profile declares one. Neither has an engine-side
-    default, because both are the project's to choose.
+    `rule_id` defaults to the profile's first rule. `seq_source` has none: it
+    is a claim about where the sequence came from, and the engine guessing it
+    writes a category the caller never chose. Omit it where the profile declares
+    the enum and the record is refused for a missing required field, which is
+    the intended outcome.
     """
     if rule_id is None:
         rule_id = _default_rule_id()
-    if seq_source is None and SEQ_SOURCES:
-        seq_source = SEQ_SOURCES[0]
     spec = RULES.get(rule_id)
     if spec is None:
         raise SpecError(
@@ -625,6 +647,14 @@ def score(design_id: str, seq_idx: int, seq_source: str | None = None,
     unknown = sorted(set(metrics) - set(METRICS))
     if unknown:
         raise SpecError(f"unknown metric(s): {', '.join(unknown)}")
+    for name, value in metrics.items():
+        low, high = BOUNDS.get(name, (None, None))
+        if low is not None and value is not None and not low <= value <= high:
+            raise SpecError(
+                f"{name}={value} is outside the declared range [{low}, {high}]. "
+                f"A value on the wrong scale compares against the rule's "
+                f"threshold without complaint and is written as a result, so it "
+                f"is refused here rather than discovered at the end of a run.")
     _declare_rule(spec)
     return write("score", design_id=design_id, seq_idx=seq_idx,
                  seq_source=seq_source, rule_id=rule_id,
@@ -956,7 +986,7 @@ def main() -> int:
     s = sub.add_parser("score", help="record one scored sequence")
     s.add_argument("--design-id", required=True)
     s.add_argument("--seq-idx", type=int, required=True)
-    s.add_argument("--seq-source", default=(SEQ_SOURCES[0] if SEQ_SOURCES else None),
+    s.add_argument("--seq-source", required=bool(SEQ_SOURCES),
                    choices=(SEQ_SOURCES or None))
     s.add_argument("--rule-id", default="strict-v1")
     for m in METRICS:
