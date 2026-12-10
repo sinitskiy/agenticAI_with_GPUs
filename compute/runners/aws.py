@@ -30,7 +30,8 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .base import Runner, RunnerError, DONE, FAILED, PENDING, RUNNING, UNKNOWN, FETCH_DIR
+from .base import (Runner, RunnerError, DONE, FAILED, PENDING, RUNNING,
+                   UNKNOWN, FETCH_DIR, ROOT)
 
 try:
     import boto3
@@ -252,17 +253,45 @@ class EC2Runner(Runner):
             raise RunnerError(f"{run_id} running at {ip} but SSH never came up -- "
                               f"check the security group allows inbound 22 from this IP.")
 
-        remote_script = f"/home/{self.ssh_user}/job.sh"
+        home = f"/home/{self.ssh_user}"
+        remote_script = f"{home}/job.sh"
         text = script.read_text(encoding="utf-8").replace("\r\n", "\n")
         self._remote(ip, f"cat > {remote_script} && chmod +x {remote_script}",
                     stdin=text, check=True, action="push")
 
+        # Stage the recording module beside the job, as hpc.py does, so the job
+        # imports the same code the operator reads. Without it the job's first
+        # `import emit` raises ModuleNotFoundError -- and unlike Slurm, where a
+        # failed job releases the allocation at once, an EC2 instance bills
+        # until cancel() stops the meter.
+        self._remote(
+            ip, f"cat > {home}/emit.py",
+            stdin=(ROOT / "emit.py").read_text(
+                encoding="utf-8").replace("\r\n", "\n"),
+            check=True, action="push")
+
+        # Upload the profile under its own name. It went up as
+        # emit_profile.json, but emit's directory walk looks for
+        # PROFILE_FILENAME ("rules.json"), so that copy could never be found.
+        profile_remote = ""
         if self.profile is not None and self.profile.exists():
-            self._remote(ip, f"cat > /home/{self.ssh_user}/emit_profile.json",
+            profile_remote = f"{home}/{self.profile.name}"
+            self._remote(ip, f"cat > {profile_remote}",
                         stdin=self.profile.read_text(encoding="utf-8"),
                         check=True, action="push")
 
-        run_id_env = f'RUN_ID="{self.run_id}" ' if self.run_id else ""
+        # The recording module reads these from the environment, never from a
+        # caller. Exported here so a job script that forgets to declare them
+        # still records, instead of failing at its first record or -- worse --
+        # recording nothing and reading later as absence. Mirrors hpc.py
+        # `_env_exports`. RUN_DIR is not created here: emit makes it itself.
+        env = [f'PYTHONPATH="{home}:$PYTHONPATH"']
+        if self.run_id:
+            env.append(f'RUN_ID="{self.run_id}"')
+            env.append(f'RUN_DIR="{home}/runs/{self.run_id}"')
+        if profile_remote:
+            env.append(f'EMIT_PROFILE="{profile_remote}"')
+        run_id_env = " ".join(env) + " "
         self._remote(
             ip,
             f"nohup bash -lc '{run_id_env}{remote_script} "
