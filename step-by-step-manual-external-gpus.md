@@ -1,7 +1,6 @@
 # Running agentic AI on external GPUs: step by step
 
-This is the part of the manual for runs that send work to a GPU outside your laptop. In our case
-that is the Takeda and Gilead projects. It follows on from the general manual,
+This is the part of the manual for runs that send work to a GPU outside your laptop. It follows on from the general manual,
 [`step-by-step-manual.md`](step-by-step-manual.md): do its Parts 1 and 2 first, so that Claude Code
 is set up and you have an empty workspace folder.
 
@@ -11,42 +10,16 @@ them and fetch their results, with no human at the shell.
 
 **Time:** about 15 minutes, most of it the SSH key.
 
-When you finish Part 4, go back to your project's manual (`step-by-step-manual-this-project.md` in
+When you finish Part 4 "Create the connector's config file", go back to your project's manual (`step-by-step-manual-this-project.md` in
 the project's repository) to get the input files. Parts 5 and 6 are for while the run is going.
 
 ---
 
-## What is in this manual
-
-| | |
-|---|---|
-| [Which backend](#which-backend) | Explorer works; AWS is in progress |
-| [Part 1: Check your accounts](#part-1-check-your-accounts) | Explorer account (via Open OnDemand) and Slurm account |
-| [Part 2: Get the connector](#part-2-get-the-connector) | download it into your workspace |
-| [Part 3: Set up your SSH key](#part-3-set-up-your-ssh-key) | download the key Research Computing made for you |
-| [Part 4: Create the connector's config file](#part-4-create-the-connectors-config-file) | and check it all works |
-| [Part 5: Check it is really running](#part-5-check-it-is-really-running) | `audit.log`, `jobs.jsonl`, and known connector quirks |
-| [Part 6: If you run out of quota](#part-6-if-you-run-out-of-quota) | check the cluster before resubmitting |
-| [AWS](#aws) | placeholder |
-| [If something goes wrong](#if-something-goes-wrong) | where to look, by symptom |
-
----
-
-## Which backend
-
-| Backend | Status | Covered here |
-|---|---|---|
-| **Explorer** (Northeastern's HPC cluster, Slurm) | Works end to end | Parts 1 to 6 |
-| **AWS** | In progress: the connector's AWS backend does not work yet | [AWS](#aws) |
-
-Unless you have been told otherwise, use Explorer. Parts 1 to 6 assume it.
-
----
 
 ## Part 1: Check your accounts
 
-You need two things. **If you are on this capstone, you already have both**; they come with the
-course. Check them rather than requesting them.
+You need two things. **If you are on this course, you already have both**.
+Check them rather than requesting them.
 
 1. **An Explorer account.** Check yours with the test below.
 2. **Membership in the Slurm account** for your project. If `sbatch` later rejects your jobs with
@@ -71,7 +44,7 @@ your SSH key from here.
 Only if Open OnDemand rejects you after the correct password do you need to request an account, at
 [rc.northeastern.edu](https://rc.northeastern.edu). The form asks for a PI or instructor workspace:
 that is the course instructor, so check with them before submitting so it lands in the right
-workspace. Requests can take a day, so do this first.
+workspace. Requests can take many days, so do this first.
 
 ---
 
@@ -95,8 +68,6 @@ There are two ways to get it. **If you have never used git, take route A.**
 2. Click the green **Code** button, then look for the **Download ZIP** option.
 3. Unzip it **into your workspace folder**. You will get a folder called
    `agenticAI_with_GPUs-main`. Rename it to `agenticAI_with_GPUs`.
-
-> `[SCREENSHOT 09-download-zip.png: the green Code button open, with Download ZIP highlighted]`
 
 > To extract a zip file into a specific folder, first click the downloaded zip file to open it.
 > Then click **Extract All** on the menu that pops up. A window showing a file path appears: click
@@ -124,7 +95,7 @@ write down the date you downloaded it.
 The connector logs in to Explorer for the AI, so it needs your SSH key. Research Computing has
 already made one for you; you download it once and put it on your laptop. The full procedure, for
 Windows and macOS, with a screenshot of every step, is
-**[`compute/RUNBOOK_hpc.md`](compute/RUNBOOK_hpc.md) section 1**. In short, on Windows:
+**[`compute/RUNBOOK_hpc.md`](compute/RUNBOOK_hpc.md) section 1**. In short, on Windows (in these examples, `j.doe` is the username, replace it with your username):
 
 **1. Download the key.** In Open OnDemand: **Files → Home Directory**, tick **Show Dotfiles**, open
 the `.ssh` folder, tick the two files named after you (for example `j.doe-20261027T135720Z` and
@@ -267,7 +238,7 @@ Two things to look for:
 This adds one step to
 [Part 5 of the general manual](step-by-step-manual.md#part-5-if-you-run-out-of-quota).
 
-**Nothing on the cluster is lost.** The jobs keep running without you, and every job ID was written
+**Nothing on the cluster is lost** (until `/scratch/` space on the cluster is purged, which may happen 1-2 months after a file was created, or every 1-2 months to all files). The jobs keep running without you, and every job ID was written
 to `jobs.jsonl` at submission, so the work can be picked up again.
 
 But while you were locked out, some of those jobs will have finished. If the AI resumes and
@@ -281,14 +252,6 @@ Do not resubmit anything that already ran.
 
 The job IDs are in `agenticAI_with_GPUs\compute\jobs.jsonl`, and the connector can read their
 status back from the scheduler, so nothing depends on what the AI remembers.
-
----
-
-## AWS
-
-**In progress.** The connector's AWS backend (`compute/runners/aws.py`) is a stub and does not work
-yet, and the AI's instructions for it (`AGENTS_aws.md`) are a placeholder. Use Explorer for now.
-This section will be filled in when the backend is ready.
 
 ---
 
@@ -309,6 +272,6 @@ This section will be filled in when the backend is ready.
 
 ---
 
-*Originally part of the Takeda project's step-by-step manual, written by Venkat Neelraj Nitta,
+*Originally part of the step-by-step manual in the reproducing_Complexa_paper_Fall2026 project, written by Venkat Neelraj Nitta,
 17 Oct 2026, and updated by Kinshuk Singh, 29 Oct 2026. Split out by Venkat Neelraj Nitta,
-Nov 2026. Screenshots are in `docs/images_for_manual/`.*
+Nov 2026. Screenshots are in `docs/images_for_manual/`. Edited by Anton Sinitskiy, Dec 14, 2026 Common Era*
