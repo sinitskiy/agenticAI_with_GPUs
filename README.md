@@ -73,7 +73,6 @@ sacctmgr show assoc user=$USER format=account%40
 | `step-by-step-manual.md` | Manual for people: any agentic AI run on any project. Start from your project's `step-by-step-manual-this-project.md` |
 | `step-by-step-manual-external-gpus.md` | Manual for people: runs that need an external GPU (Explorer now, AWS in progress) |
 | `docs/images_for_manual/` | screenshots for the two manuals |
-| `Claude_Code_Desktop_Manual.docx` | Claude Code Desktop setup |
 
 Two files are written as you work and are gitignored: `jobs.jsonl` records every run id at
 submit time, and `audit.log` appends every action taken against a backend. Nothing is held in
@@ -91,8 +90,8 @@ produced the numbers that follow.
 
 ## Four things that will cost you a day
 
-**A plain `--gres=gpu:1` gives you a V100** — compute capability 7.0, no bfloat16. Name the type
-you want: `--gres=gpu:h200:1` or `--gres=gpu:a100:1`. A100 and H200 need no special request.
+**A plain `--gres=gpu:1` gives you any gpu**. Name the type
+you want, if necessary, for example: `--gres=gpu:h200:1` or `--gres=gpu:a100:1`.
 
 *The four items in this section are for a human setting the repo up. An agent gets them from
 `AGENTS_hpc.md` and `AGENTS_explorer.md`, which are the single source; do not edit one without the other.*
@@ -144,4 +143,4 @@ is the most useful part of this repo for whoever comes next.
 ## Authors
 
 `compute/` — Venkat Neelraj Nitta (connector, HPC runner), Kinshuk Singh (RunPod runner),
-Vishak Shashikumar (RunPod runbook). Desktop manual — Poornima Tagaram.
+Vishak Shashikumar (RunPod runbook), manuals — listed in the corresponding files.
