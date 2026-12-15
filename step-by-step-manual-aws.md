@@ -1,137 +1,220 @@
 # Running agentic AI on AWS: step by step
 
-Follow these steps in order. You do not need any AWS background.
+This manual gets you from "no AWS account" to a working connector check, and
+then to a first GPU run. It follows the same pattern as the Explorer manual.
 
-**Status:** this path is currently **blocked at the account level** for
-standard student/free-tier AWS accounts (see "Known blocker" below). The
-steps below document everything that was set up and verified, up to that
-block, so the next person doesn't have to rediscover any of it.
-
-**What you start with:** a laptop and an AWS account.
-**What you end with (once unblocked):** a running GPU instance reachable by
-the connector, same as the HPC/Explorer path.
-**Time:** roughly 30-45 minutes of one-time setup, assuming no blockers.
+**Status (tested Dec 15, 2026, on Windows with Git Bash):** account upgrade,
+quota request, key pair, login, config and `check` all work. Launching a GPU
+instance (`submit`) was not tested yet, because the GPU quota was still being
+approved by AWS support when this was written.
 
 ## Before you start
 
-You need three things:
-1. An AWS account.
-2. `git`, `python3`, and the AWS CLI installed locally.
-3. `boto3` installed: `pip3 install boto3`.
+You need:
+1. A payment card. You will not be charged for a small test (see the credit
+   and spend limit notes below), but the Paid Plan needs a card on file.
+2. `git`, `python` (or `python3`), `pip` and the AWS CLI installed locally.
+3. `boto3` installed: `pip install boto3`.
 
-## Part 1: Create the account
+To install the AWS CLI on Windows, download and run
+`https://awscli.amazonaws.com/AWSCLIV2.msi`, then **close Git Bash and open a
+new window**. The old window will not see the new program. Check it with:
 
-Go to aws.amazon.com and sign up. Two account paths exist:
-- **"Free Plan" (no card required, $100 credit, ~182-day trial)** — the path
-  tested here. **This path hit a hard organizational block on EC2** (see
-  "Known blocker").
-- **Standard account (requires a payment card)** — not yet tested, but
-  likely necessary to get past the block below. If you're setting this up
-  for the first time, start here instead to save time.
+```
+aws --version
+```
 
-## Part 2: Request the GPU quota increase (submit this first — it's slow)
+## Part 1: Create the account and leave the Free Plan
 
-1. Console → **Service Quotas** → **AWS services** → search **EC2**.
-2. Search the quota list for **"Running On-Demand G and VT instances"**.
-3. Click **"Request increase at account level"**, enter **4**, submit.
-4. This can take hours to a few days to approve. Move on to the rest of
-   setup while it's pending — don't block on it.
+Go to aws.amazon.com and sign up. Signup puts the account on the **Free Plan**
+without asking. The Free Plan blocks GPU instances (see "Known blocker" at the
+end), so upgrade right away:
 
-## Part 3: Create an IAM user (don't use the root account day to day)
+1. On Console Home, find the **Cost and usage** box. Click **Upgrade plan**.
+2. Set a monthly spend limit. The minimum is $20. When you reach the limit the
+   project is paused, so this works as a hard cap, not just a warning.
+3. Finish the remaining steps. The $100 credit was still shown after the
+   upgrade.
 
-1. IAM → Users → **Create user**. Name it, e.g. `yourname-cli`. Leave
-   console access unchecked (you only need programmatic access).
-2. Attach the policy **`AmazonEC2FullAccess`**.
-3. Open the new user → **Security credentials** tab → **Access keys** →
-   **Create access key** → choose **"Command Line Interface (CLI)"**.
-4. **Copy both the Access Key ID and Secret Access Key immediately** — the
-   secret is shown only once.
-5. **Do not paste these into a shared document, terminal recording, or
-   screenshot that leaves your machine.** If this happens accidentally,
-   deactivate and delete that key immediately in IAM and generate a new one.
-6. Locally, run:
-   ```
-   aws configure --profile <your-profile-name>
-   ```
-   and paste in the Access Key ID, Secret Access Key, region (`us-east-1`),
-   and leave output format blank.
-7. Verify it worked:
-   ```
-   aws sts get-caller-identity --profile <your-profile-name>
-   ```
-   This should print your account ID and user ARN.
+Two things to know about the new account setup:
+
+- The upgrade creates a second account next to your project account. It is
+  called something like `<your-name>-Team Management`. It is for billing and
+  team settings. **Do everything below in the project account.** Check the
+  account ID in the top-right menu, and make sure it is the project account.
+- Your project has a default region. Ours was **Ohio (us-east-2)**. Use that
+  one region for everything: the quota, the key pair and the config. Look at
+  the region dropdown in the top right of the console. It can show a different
+  region than the one you need.
+
+## Part 2: Request the GPU quota increase (do this first, it is slow)
+
+1. Make sure the console region is your project region (the dropdown in the
+   top right).
+2. Open **Service Quotas**, then **AWS services**, then search for **EC2**.
+3. In the quota list, search for **G and VT**. Open **Running On-Demand G and
+   VT instances**. Do not pick the rows that say "Spot".
+4. The value starts at **0**. The Paid Plan upgrade does not change it.
+5. Click **Request increase at account level**, enter **8**, and submit.
+   (A `g4dn.xlarge` uses 4 vCPUs. 8 leaves room to try again.)
+6. Under **Quota request history** the request shows as **Pending**. Within
+   about an hour it turned into an AWS support case, and the first email only
+   said they were working on it. Replies come by email. Do not reply to that
+   email address. Use the link inside the email to open the case.
+7. This can take hours or days. Do not wait. Move on to Part 3.
+
+The quota is per region. A request in the wrong region will not help you.
+
+## Part 3: Create an IAM user for the command line
+
+Do not use the root account for day-to-day work.
+
+Do not try `aws configure sso` on this account setup. The browser login
+succeeds, but the terminal then says `No AWS accounts are available to you`.
+Use an IAM user with access keys instead.
+
+In the console, in the project account:
+
+1. Open **IAM**, then **Users**, then **Create user**.
+2. Name it `capstone-cli`. Leave console access unticked.
+3. Choose **Attach policies directly**. Tick **AmazonEC2FullAccess** and
+   **AmazonSSMReadOnlyAccess**. The runner uses EC2 and SSM. If a launch later
+   fails with a permission error, the error will name the missing action. Add
+   that policy.
+4. Create the user. Open it, go to **Security credentials**, and click
+   **Create access key**. Choose **Command Line Interface (CLI)**.
+5. Copy the **access key ID** and the **secret access key**. The secret is
+   shown only once.
+
+Then on your computer:
+
+```
+aws configure --profile capstone
+```
+
+Enter the key ID, the secret, your project region (for example `us-east-2`),
+and press Enter for the output format. If it asks about configuring AWS skills
+or the MCP server for coding agents, answer `n`. We do not need it.
+
+Test the login:
+
+```
+aws sts get-caller-identity --profile capstone
+```
+
+The `Account` in the answer must be your project account.
 
 ## Part 4: Create the key pair
 
-1. EC2 → **Key Pairs** → **Create key pair**. Name it, type **RSA**, format
-   **.pem**.
-2. It downloads automatically. Move and lock it down:
-   ```
-   mkdir -p ~/.ssh
-   mv ~/Downloads/<your-key>.pem ~/.ssh/
-   chmod 600 ~/.ssh/<your-key>.pem
-   ```
+1. In the console, in your project region, open **EC2**, then **Key Pairs**
+   (under Network & Security), then **Create key pair**.
+2. Name it `capstone-key`. Choose **RSA** and **.pem**. Click **Create key
+   pair**.
+3. The `.pem` file downloads **once**, right when you click. You cannot
+   download it again. If you lose it, delete the key pair and make a new one.
+4. Move it somewhere permanent and lock it.
+
+On Mac or Linux:
+
+```
+mkdir -p ~/.ssh
+mv ~/Downloads/capstone-key.pem ~/.ssh/
+chmod 600 ~/.ssh/capstone-key.pem
+```
+
+On Windows with Git Bash, `chmod 600` does nothing (the file still shows
+`-rw-r--r--`). Lock it with Windows permissions instead:
+
+```
+mkdir -p ~/.ssh
+mv ~/Downloads/capstone-key.pem ~/.ssh/
+icacls "$(cygpath -w ~/.ssh/capstone-key.pem)" /inheritance:r /grant:r "$USERNAME:R"
+```
+
+Check it. It should list only your own user with `(R)`:
+
+```
+icacls "$(cygpath -w ~/.ssh/capstone-key.pem)"
+```
+
+The key pair is per region. A key made in a different region will not work.
 
 ## Part 5: Clone the repo and configure the connector
 
-1. ```
-   git clone https://github.com/sinitskiy/agenticAI_with_GPUs.git
-   cd agenticAI_with_GPUs/compute
-   ```
-2. Create `connector_config.json` (this file is gitignored — never commit
-   it) with the `aws` block under `runners`:
-   ```json
-   {
-     "default": "hpc",
-     "runners": {
-       "aws": {
-         "region": "us-east-1",
-         "instance_type": "g4dn.xlarge",
-         "key_name": "<your key pair name>",
-         "pem": "~/.ssh/<your-key>.pem",
-         "profile": "<your-profile-name>"
-       }
-     }
-   }
-   ```
-   Note: unlike earlier drafts of this setup, the current connector
-   auto-discovers the AMI, VPC/subnet, and security group at submit time —
-   you do not need to supply them.
+```
+git clone https://github.com/sinitskiy/agenticAI_with_GPUs.git
+cd agenticAI_with_GPUs
+cp compute/connector_config.example.json compute/connector_config.json
+```
+
+Open `compute/connector_config.json` and edit the **aws** section only:
+
+- `region`: your project region, for example `us-east-2`
+- `instance_type`: `g4dn.xlarge` (one T4 GPU, the cheaper choice for a smoke
+  test, instead of the larger default in the example file)
+- `key_name`: `capstone-key`
+- `pem`: `~/.ssh/capstone-key.pem`
+- `profile`: `capstone`
+
+Check that git ignores your config file. This must print a rule, not nothing:
+
+```
+git check-ignore -v compute/connector_config.json
+```
+
+The file holds your profile name and key path. Never commit it.
 
 ## Part 6: Run the check
 
 ```
-python3 connector.py --runner aws check
+cd compute
+python connector.py --runner aws check
 ```
+
+The `--runner aws` option goes **before** the subcommand. Putting it after
+`check` gives `unrecognized arguments`.
+
+It prints the config, the runner, and your profile, region and instance type.
+It ends with `OK`. The check does not launch anything and costs nothing. It
+tests your key file, `ssh`, your credentials, and one read-only call to AWS.
 
 If this succeeds, continue to the same `submit` / `watch` / `logs` / `fetch`
 / `cancel` cycle documented in `step-by-step-manual-external-gpus.md`,
-substituting `--runner aws` for `--runner hpc`.
+substituting `--runner aws` for `--runner hpc`. You can only launch once the
+GPU quota from Part 2 is approved. Until then a launch fails with a quota
+error.
 
-**Always run `cancel` the moment you're done with an instance.** Unlike
-Explorer, nothing here is free — an instance left running keeps billing
-per hour until terminated.
+For a first run, keep it small: one target, one `g4dn.xlarge`, a few GPU-hours.
 
-## Known blocker (as of this writing)
+**Always run `cancel` the moment you are done with an instance.** Unlike
+Explorer, nothing here is free. An instance left running keeps billing per
+hour until it is terminated.
 
-On a **Free Plan** (no-card, $100-credit) AWS account, `check` and every
-other AWS action fail with:
+## Known blocker: the Free Plan
+
+On a **Free Plan** account, `check` and every other AWS action fail with:
 
 ```
 UnauthorizedOperation: ... explicit deny in a service control policy
 ```
 
-This is an **organization-level Service Control Policy** applied to this
-account type, blocking EC2 entirely — independent of IAM permissions and
-independent of GPU quota (confirmed: the error persists identically even
-after a GPU quota increase was approved). This is not fixable by the
-end user; it requires either a standard (card-on-file) AWS account, or an
-account provisioned outside this restricted organization (e.g. via an
-industry partner allocation).
+This is the Free Plan itself. It is not an IAM permission problem and not a
+GPU quota problem. A quota increase does **not** clear it (confirmed: the
+error stayed the same after a quota increase was approved).
+
+The fix is to upgrade to the **Paid Plan** (Part 1). After the upgrade,
+`check` passes. The runner now explains this error in plain words and points
+here, instead of showing the raw AWS error.
 
 ## Security note
 
-Access keys are sensitive credentials. Never commit `connector_config.json`,
-never paste a Secret Access Key into a chat log, screen recording, or
-document that leaves your machine. If a key is ever exposed, deactivate and
-delete it in IAM immediately and generate a replacement.
+- Your access keys live in `~/.aws/credentials` on your own computer. They are
+  not in `connector_config.json` and never go in the repo.
+- Never paste access keys, the secret key, or the `.pem` file into chat,
+  Teams, an email or a GitHub issue.
+- `compute/connector_config.json` is git-ignored. Check this with
+  `git check-ignore -v` before any `git add`.
+- Deleting a file from git does not remove it from history. If a key ever
+  reaches a commit, treat it as leaked. Deactivate it in IAM and make a new
+  one.
+- When the project is over, delete the IAM access key and the key pair.
