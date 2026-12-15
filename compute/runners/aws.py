@@ -19,6 +19,15 @@ Billing is wall-clock, launch to termination -- boot and idle included.
 cancel() is destructive: fetch() before cancel() if you want the output.
 GPU quota defaults to zero on new accounts; an over-quota request fails
 immediately at submit(), unlike Slurm which accepts and then never runs it.
+
+Two separate things can refuse a GPU instance, and they look nothing alike.
+A quota of zero is refused at submit() with a quota error code, and is raised
+as such below. The AWS Free Plan is refused earlier and harder: it denies EC2
+account-wide under a service control policy, so even the read-only probe in
+connect() fails, and approving a quota increase does not clear it. connect()
+names that case explicitly, because the raw boto error says only
+"UnauthorizedOperation ... explicit deny in a service control policy", which
+reads like a credentials problem and has already cost this project two days.
 """
 from __future__ import annotations
 
@@ -91,9 +100,39 @@ class EC2Runner(Runner):
                 f"no credentials for profile '{self.cfg['profile']}'. "
                 f"Set up with: aws configure --profile {self.cfg['profile']}") from e
         except (ClientError, BotoCoreError) as e:
+            # describe_availability_zones is a read with no side effects, so a
+            # deny here is not about this call: the account is refusing EC2
+            # outright. On the AWS Free Plan that is a service control policy
+            # the account holder cannot see or edit, GPU instance types are
+            # blocked account-wide, and an approved quota increase does not
+            # clear it -- confirmed by AWS, Dec 2026. Left as the raw boto
+            # message it reads as bad credentials, which is where the two days
+            # go. Name the plan instead.
+            if self._is_scp_deny(e):
+                raise RunnerError(
+                    "AWS refused a read-only call under a service control policy.\n"
+                    "If this account is on the AWS Free Plan, that is the cause: the "
+                    "plan blocks GPU instance types account-wide and a quota increase "
+                    "will not clear it.\n"
+                    "Fix: move the account to the Paid Plan in the Billing console "
+                    "(existing Free Plan credits carry over), or use an "
+                    "organisation-managed account.\n"
+                    "See compute/RUNBOOK_aws.md.\n"
+                    f"Underlying error: {e}") from e
             raise RunnerError(f"cannot reach AWS as configured: {e}") from e
 
         self.audit("connect", f"profile={self.cfg['profile']} region={self.cfg['region']}", 0)
+
+    @staticmethod
+    def _is_scp_deny(exc) -> bool:
+        """True when AWS refused the call under a service control policy.
+
+        Matched on the message rather than the error code: the code is the
+        generic UnauthorizedOperation, and only the message says the denial
+        came from an SCP rather than from this identity's own permissions.
+        """
+        text = str(exc)
+        return "UnauthorizedOperation" in text and "service control policy" in text
 
     def describe(self) -> str:
         return (f"aws  profile={self.cfg.get('profile')}  region={self.cfg.get('region')}  "
@@ -158,11 +197,21 @@ class EC2Runner(Runner):
                 "-o", "StrictHostKeyChecking=accept-new", "-i", self.key]
 
     def _remote(self, ip, command, *, stdin=None, check=False, timeout=60, action="remote"):
-        proc = subprocess.run(
-            self._ssh_args(ip) + [command],
-            input=stdin.encode("utf-8") if stdin is not None else None,
-            capture_output=True, timeout=timeout,
-        )
+        # subprocess.TimeoutExpired carries the full argv, which here includes
+        # `-i <private key path>` and the login user. Letting it propagate
+        # prints all of that in the traceback, and transcripts get archived to
+        # shared storage (error 28 in analysis/errors_found_in_AI_results.md).
+        # Report the host and the timeout only.
+        try:
+            proc = subprocess.run(
+                self._ssh_args(ip) + [command],
+                input=stdin.encode("utf-8") if stdin is not None else None,
+                capture_output=True, timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            self.audit(action, f"{ip} {command[:120]}".strip(), 124)
+            raise RunnerError(
+                f"remote command timed out after {timeout}s on {ip}") from None
         out = (proc.stdout or b"").decode("utf-8", errors="replace")
         err = (proc.stderr or b"").decode("utf-8", errors="replace")
         self.audit(action, f"{ip} {command[:120]}".strip(), proc.returncode)
@@ -174,8 +223,13 @@ class EC2Runner(Runner):
     def _wait_for_ssh(self, ip, timeout=180):
         deadline = time.time() + timeout
         while time.time() < deadline:
-            if self._remote(ip, "echo ok", timeout=10, action="probe").returncode == 0:
-                return True
+            try:
+                if self._remote(ip, "echo ok", timeout=10, action="probe").returncode == 0:
+                    return True
+            except RunnerError:
+                # A probe timing out is the expected case while the instance is
+                # still booting, not a failure of the wait itself.
+                pass
             time.sleep(5)
         return False
 
@@ -214,7 +268,7 @@ class EC2Runner(Runner):
                 SecurityGroupIds=[sg_id], SubnetId=subnet_id, MinCount=1, MaxCount=1,
                 BlockDeviceMappings=[{"DeviceName": "/dev/sda1",
                                       "Ebs": {"VolumeSize": self.cfg.get("root_volume_gb", 100),
-                                             "DeleteOnTermination": True}}],
+                                              "DeleteOnTermination": True}}],
                 TagSpecifications=[{"ResourceType": "instance",
                                     "Tags": [{"Key": "Name", "Value": f"job-{script.stem}"}]}],
             )
@@ -227,6 +281,17 @@ class EC2Runner(Runner):
                     f"that can take days to approve. Check Service Quotas -> EC2 -> "
                     f"'Running On-Demand G and VT instances' before relying on AWS as "
                     f"a same-day fallback.") from e
+            # A launch can also be denied by the account's plan rather than by
+            # its quota. connect() normally catches this first, so reaching it
+            # here means the deny is on run_instances specifically -- a plan or
+            # policy that permits reads but not launches.
+            if self._is_scp_deny(e):
+                raise RunnerError(
+                    f"AWS denied the launch of {instance_type} under a service control "
+                    f"policy. On the AWS Free Plan, GPU instance types are blocked "
+                    f"account-wide regardless of quota. Move the account to the Paid "
+                    f"Plan or use an organisation-managed account; see "
+                    f"compute/RUNBOOK_aws.md.\nUnderlying error: {e}") from e
             raise RunnerError(f"run_instances rejected the request: {e}") from e
 
         run_id = resp["Instances"][0]["InstanceId"]
@@ -257,7 +322,7 @@ class EC2Runner(Runner):
         remote_script = f"{home}/job.sh"
         text = script.read_text(encoding="utf-8").replace("\r\n", "\n")
         self._remote(ip, f"cat > {remote_script} && chmod +x {remote_script}",
-                    stdin=text, check=True, action="push")
+                     stdin=text, check=True, action="push")
 
         # Stage the recording module beside the job, as hpc.py does, so the job
         # imports the same code the operator reads. Without it the job's first
@@ -277,8 +342,8 @@ class EC2Runner(Runner):
         if self.profile is not None and self.profile.exists():
             profile_remote = f"{home}/{self.profile.name}"
             self._remote(ip, f"cat > {profile_remote}",
-                        stdin=self.profile.read_text(encoding="utf-8"),
-                        check=True, action="push")
+                         stdin=self.profile.read_text(encoding="utf-8"),
+                         check=True, action="push")
 
         # The recording module reads these from the environment, never from a
         # caller. Exported here so a job script that forgets to declare them
@@ -398,8 +463,6 @@ class EC2Runner(Runner):
                 end = now
             secs = max(0.0, (end - start).total_seconds())
             ngpu = _GPU_COUNTS.get(instance_type, 1)
-            rows.append({"run_id": run_id, "state": state, "end": end.isoformat(),          
-			 "elapsed_s": secs, "ngpu": ngpu, "gpu_hours": secs * ngpu / 3600.0})
+            rows.append({"run_id": run_id, "state": state, "end": end.isoformat(),
+                         "elapsed_s": secs, "ngpu": ngpu, "gpu_hours": secs * ngpu / 3600.0})
         return rows
-
-
