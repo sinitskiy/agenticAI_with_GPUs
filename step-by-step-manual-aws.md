@@ -10,8 +10,8 @@ a `g4dn.xlarge` GPU (launch, output, cancel) all work. See Part 7.
 ## Before you start
 
 You need:
-1. A payment card. You will not be charged for a small test (see the credit
-   and spend limit notes below), but the Paid Plan needs a card on file.
+1. A payment card. The Paid Plan needs a card on file. A small test costs
+   only cents, and the $100 credit and your spend limit are a backstop.
 2. `git`, `python` (or `python3`), `pip` and the AWS CLI installed locally.
 3. `boto3` installed: `pip install boto3`.
 
@@ -57,6 +57,9 @@ Two things to know about the new account setup:
 5. Click **Request increase at account level**, enter **4**, and submit.
    A `g4dn.xlarge` uses 4 vCPUs, so 4 is exactly one instance. (Two instances
    need 8. Running instances count against the quota.)
+   We tested with a quota of 8 (AWS granted 8 after an appeal that asked for
+   4). A quota of 4 should allow one instance at a time, because one
+   g4dn.xlarge uses 4 vCPUs, but we have not tested that.
 6. Under **Quota request history** the request shows as **Pending**. Within
    about an hour it turned into an AWS support case, and the first email only
    said they were working on it. Replies come by email. Do not reply to that
