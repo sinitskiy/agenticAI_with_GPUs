@@ -32,15 +32,20 @@ end), so upgrade right away:
 1. On Console Home, find the **Cost and usage** box. Click **Upgrade plan**.
 2. Set a monthly spend limit. The minimum is $20. When you reach the limit the
    project is paused, so this works as a hard cap, not just a warning.
-3. Finish the remaining steps. The $100 credit was still shown after the
-   upgrade.
+3. Finish the remaining steps. Our credits were still there afterwards (see below).
 
-Two things to know about the new account setup:
+Things to know about the account setup:
 
-- The upgrade creates a second account next to your project account. It is
-  called something like `<your-name>-Team Management`. It is for billing and
-  team settings. **Do everything below in the project account.** Check the
-  account ID in the top-right menu, and make sure it is the project account.
+- We clicked **Activate advanced features** on the Projects page. Our setup then
+  had three accounts in one organization: a management account (something like
+  `<your-name>-Team Management`), an extra `Identity Delegated Admin` account, and
+  the project account called **New Project**. We did not test whether activation
+  is needed, or whether the extra accounts come from it. **Do all the work below
+  in New Project.** Check the account ID in the top-right menu.
+- Billing and credits live in the management account. Ours showed a $100 AWS
+  Free Tier credit and a $20 budget credit, both valid until Dec 15, 2027, under
+  Billing and Cost Management, then Credits. The project account shows $0 there.
+  Estimates update about once a day.
 - Your project has a default region. Ours was **Ohio (us-east-2)**. Use that
   one region for everything: the quota, the key pair and the config. Look at
   the region dropdown in the top right of the console. It can show a different
@@ -255,7 +260,7 @@ then `terminated` after a few minutes. Billing stops once it says
 `shutting-down`. If one stays on `shutting-down` for a long time, use **EC2,
 Instances, Instance state, Force terminate** in the console.
 
-Our test ran for about two and a half minutes and cost a few cents.
+Our test ran for about two and a half minutes. We estimate it cost cents, but Billing had not posted the EC2 charge when we checked.
 
 If a launch fails with `VcpuLimitExceeded`, the instances already running use
 up your quota. Terminate the old ones first, or ask for a higher quota.
