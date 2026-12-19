@@ -3,16 +3,15 @@
 This manual gets you from "no AWS account" to a working connector check, and
 then to a first GPU run. It follows the same pattern as the Explorer manual.
 
-**Status (tested Dec 15, 2026, on Windows with Git Bash):** account upgrade,
-quota request, key pair, login, config and `check` all work. Launching a GPU
-instance (`submit`) was not tested yet, because the GPU quota was still being
-approved by AWS support when this was written.
+**Status (tested Dec 15 to 17, 2026, on Windows with Git Bash):** account
+upgrade, quota request, key pair, login, config, `check`, and a real test job on
+a `g4dn.xlarge` GPU (launch, output, cancel) all work. See Part 7.
 
 ## Before you start
 
 You need:
-1. A payment card. You will not be charged for a small test (see the credit
-   and spend limit notes below), but the Paid Plan needs a card on file.
+1. A payment card. The Paid Plan needs a card on file. A small test costs
+   only cents, and the $100 credit and your spend limit are a backstop.
 2. `git`, `python` (or `python3`), `pip` and the AWS CLI installed locally.
 3. `boto3` installed: `pip install boto3`.
 
@@ -33,15 +32,20 @@ end), so upgrade right away:
 1. On Console Home, find the **Cost and usage** box. Click **Upgrade plan**.
 2. Set a monthly spend limit. The minimum is $20. When you reach the limit the
    project is paused, so this works as a hard cap, not just a warning.
-3. Finish the remaining steps. The $100 credit was still shown after the
-   upgrade.
+3. Finish the remaining steps. Our credits were still there afterwards (see below).
 
-Two things to know about the new account setup:
+Things to know about the account setup:
 
-- The upgrade creates a second account next to your project account. It is
-  called something like `<your-name>-Team Management`. It is for billing and
-  team settings. **Do everything below in the project account.** Check the
-  account ID in the top-right menu, and make sure it is the project account.
+- We clicked **Activate advanced features** on the Projects page. Our setup then
+  had three accounts in one organization: a management account (something like
+  `<your-name>-Team Management`), an extra `Identity Delegated Admin` account, and
+  the project account called **New Project**. We did not test whether activation
+  is needed, or whether the extra accounts come from it. **Do all the work below
+  in New Project.** Check the account ID in the top-right menu.
+- Billing and credits live in the management account. Ours showed a $100 AWS
+  Free Tier credit and a $20 budget credit, both valid until Dec 15, 2027, under
+  Billing and Cost Management, then Credits. The project account shows $0 there.
+  Estimates update about once a day.
 - Your project has a default region. Ours was **Ohio (us-east-2)**. Use that
   one region for everything: the quota, the key pair and the config. Look at
   the region dropdown in the top right of the console. It can show a different
@@ -55,13 +59,24 @@ Two things to know about the new account setup:
 3. In the quota list, search for **G and VT**. Open **Running On-Demand G and
    VT instances**. Do not pick the rows that say "Spot".
 4. The value starts at **0**. The Paid Plan upgrade does not change it.
-5. Click **Request increase at account level**, enter **8**, and submit.
-   (A `g4dn.xlarge` uses 4 vCPUs. 8 leaves room to try again.)
+5. Click **Request increase at account level**, enter **4**, and submit.
+   A `g4dn.xlarge` uses 4 vCPUs, so 4 is exactly one instance. (Two instances
+   need 8. Running instances count against the quota.)
+   We tested with a quota of 8 (AWS granted 8 after an appeal that asked for
+   4). A quota of 4 should allow one instance at a time, because one
+   g4dn.xlarge uses 4 vCPUs, but we have not tested that.
 6. Under **Quota request history** the request shows as **Pending**. Within
    about an hour it turned into an AWS support case, and the first email only
    said they were working on it. Replies come by email. Do not reply to that
    email address. Use the link inside the email to open the case.
 7. This can take hours or days. Do not wait. Move on to Part 3.
+8. The first request can be denied with a generic message ("we are unable to
+   approve your service quota increase request"). Ours was. Do not give up:
+   open the case in the Support Center (the link is in the email), reply with
+   a detailed use case, and ask for 4 vCPUs. Say what you run (one
+   `g4dn.xlarge`, a few GPU-hours), that you will terminate it after each job,
+   and what your spend limit is. After we did this, AWS approved the request
+   within about a day. Approval is not guaranteed.
 
 The quota is per region. A request in the wrong region will not help you.
 
@@ -182,13 +197,73 @@ If this succeeds, continue to the same `submit` / `watch` / `logs` / `fetch`
 / `cancel` cycle documented in `step-by-step-manual-external-gpus.md`,
 substituting `--runner aws` for `--runner hpc`. You can only launch once the
 GPU quota from Part 2 is approved. Until then a launch fails with a quota
-error.
+error. Part 7 shows a small first test.
 
 For a first run, keep it small: one target, one `g4dn.xlarge`, a few GPU-hours.
 
 **Always run `cancel` the moment you are done with an instance.** Unlike
 Explorer, nothing here is free. An instance left running keeps billing per
 hour until it is terminated.
+
+## Part 7: Run a small test job
+
+Write a tiny script, for example `smoke_test.sh`:
+
+```
+#!/bin/bash
+echo "hello from $(hostname)"
+nvidia-smi || echo "no nvidia driver on this image"
+sleep 30
+echo "done"
+```
+
+Run these **one at a time**. Wait for each to finish before the next. Paste
+only the command, never the terminal's own output. Git Bash runs old lines too,
+and that started two instances by accident in our first try.
+
+1. Check nothing is already running:
+
+```
+aws ec2 describe-instances --profile capstone --region <your-region> \
+  --query "Reservations[].Instances[].[InstanceId,State.Name]" --output text
+```
+
+2. Launch once:
+
+```
+python connector.py --runner aws submit smoke_test.sh --label smoke-test --new-run
+```
+
+This takes one to three minutes. It prints an instance ID that starts with
+`i-`. Do not press Ctrl+C and do not run it twice. Each run starts a new
+instance, and the meter starts as soon as it launches.
+
+3. After about 40 seconds, read the output:
+
+```
+python connector.py --runner aws logs i-YOURID
+```
+
+You should see the hostname, a Tesla T4 in the `nvidia-smi` table, and `done`.
+The default image already has the NVIDIA driver.
+
+4. Stop the meter:
+
+```
+python connector.py --runner aws cancel i-YOURID
+```
+
+`submit` does not shut the instance down when the job ends. Only `cancel` does.
+
+5. Run the check from step 1 again. The instance should say `shutting-down`,
+then `terminated` after a few minutes. Billing stops once it says
+`shutting-down`. If one stays on `shutting-down` for a long time, use **EC2,
+Instances, Instance state, Force terminate** in the console.
+
+Our test ran for about two and a half minutes. We estimate it cost cents, but Billing had not posted the EC2 charge when we checked.
+
+If a launch fails with `VcpuLimitExceeded`, the instances already running use
+up your quota. Terminate the old ones first, or ask for a higher quota.
 
 ## Known blocker: the Free Plan
 
