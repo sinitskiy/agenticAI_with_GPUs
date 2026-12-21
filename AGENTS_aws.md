@@ -1,18 +1,18 @@
-# GPU execution on AWS
+**Status: working.** The connector's AWS runner (`compute/runners/aws.py`) has run a live job on a
+g4dn.xlarge (one NVIDIA T4, about 15 GB of GPU memory). It implements the same six-method `Runner`
+interface as the HPC backend and auto-discovers the GPU AMI, default VPC/subnet and security group
+at submit time, so config only needs `region`, `instance_type`, `key_name`, `pem`, `profile`.
 
-**Status: implemented, blocked on account access.** The connector's AWS
-runner (`compute/runners/aws.py`) is fully implemented against the same
-six-method `Runner` interface as the working HPC backend — it auto-discovers
-the GPU AMI, default VPC/subnet, and security group at submit time, so
-config only needs `region`, `instance_type`, `key_name`, `pem`, `profile`.
+What the account needs:
 
-It has not completed a live run. Every attempt fails with an
-organization-level Service Control Policy explicit-deny on EC2, specific to
-"Free Plan" (no-card) AWS accounts — confirmed independent of GPU quota
-(the identical error occurred both before and after a quota increase was
-approved). This is not fixable by the end user; it needs a standard
-(card-on-file) account or an account from outside this restricted
-organization.
+- The Paid Plan. On the Free Plan every EC2 call fails with an explicit deny from a service control
+  policy, and no quota increase clears it.
+- GPU quota for "Running On-Demand G and VT instances", in the same region as the key pair. One
+  g4dn.xlarge uses 4 vCPUs.
 
-See `step-by-step-manual-aws.md` and `compute/RUNBOOK_aws.md` for full setup
-instructions and the complete troubleshooting record.
+Facts for any run:
+
+- The GPU is whatever `instance_type` in the config says (a T4 for g4dn.xlarge). Report the GPU type
+  with every number.
+- `submit` starts a billed instance, and it is not stopped when the job ends. Only `cancel`
+  terminates it. Cancel when you are done, and check that none is left running before you report.
