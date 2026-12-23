@@ -426,6 +426,80 @@ report both: launch to the halt, and the ledger figure. For our third run they
 were 2.71 and 3.02 T4 GPU-hours. Compute follows the first figure. The disk
 follows the second.
 
+### How to arm the safety stop
+
+This is the code our job script ran first, before any install or download. It
+worked on all three of our launches on the default image. Fill in the three
+values on your laptop before you send the script. Compute the deadline as a
+Unix time and also as text.
+
+```
+say() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] job.sh: $*"; }
+
+DEADLINE_EPOCH=1700000000            # Unix time when the machine must stop
+DEADLINE_UTC="2026-01-01T00:00:00Z"  # the same time as text, for the log
+MIN_REMAINING_MIN=30                 # the fewest minutes your session needs
+
+now=$(date +%s)
+say "instance clock epoch=$now; deadline epoch=$DEADLINE_EPOCH ($DEADLINE_UTC); remaining $(( (DEADLINE_EPOCH - now) / 60 )) min"
+
+# 1. Passwordless sudo is required. If it is missing, start nothing.
+if ! sudo -n true 2>/dev/null; then
+    say "FATAL: no passwordless sudo, so the dead-man switch cannot be armed. Nothing was started. CANCEL THIS INSTANCE."
+    exit 3
+fi
+
+# 2. A script that waited too long before it was sent halts at once.
+if [ "$now" -ge "$DEADLINE_EPOCH" ]; then
+    say "the deadline has already passed (stale render): halting now"
+    sudo -n shutdown -h now
+    exit 4
+fi
+remaining_min=$(( (DEADLINE_EPOCH - now + 59) / 60 ))
+if [ "$remaining_min" -lt "$MIN_REMAINING_MIN" ]; then
+    say "only $remaining_min min remain, fewer than the $MIN_REMAINING_MIN min this session needs: halting now"
+    sudo -n shutdown -h now
+    exit 4
+fi
+
+# 3. Schedule the stop, then prove it is scheduled.
+sudo -n shutdown -h +"$remaining_min" "dead-man switch: session deadline $DEADLINE_UTC"
+sleep 2
+if [ -s /run/systemd/shutdown/scheduled ]; then
+    say "dead-man switch ARMED: $(tr '\n' ' ' < /run/systemd/shutdown/scheduled)"
+else
+    # 4. Fallback: a systemd timer. If that fails too, halt rather than run unguarded.
+    say "shutdown -h +N is not visible in /run/systemd/shutdown/scheduled; arming a systemd timer as well"
+    sudo -n systemd-run --unit=deadman-halt --on-active="$(( DEADLINE_EPOCH - $(date +%s) ))s" /usr/sbin/shutdown -h now
+    if systemctl list-timers --all 2>/dev/null | grep -q deadman-halt; then
+        say "dead-man switch ARMED by systemd timer deadman-halt"
+    else
+        say "FATAL: could not arm any dead-man switch: halting now instead of running unguarded"
+        sudo -n shutdown -h now
+        exit 3
+    fi
+fi
+```
+
+What to know:
+
+- **Run it first.** Put it before the install and the downloads, so a failed
+  install cannot leave the machine unguarded.
+- **Look for the proof.** Within a few minutes of every launch, read the job
+  log. You want a line starting `dead-man switch ARMED`. It prints the time of
+  the scheduled stop. If you see `FATAL`, or no `ARMED` line, cancel the
+  instance.
+- **The stop is a little late.** `shutdown` works in whole minutes, so ours was
+  scheduled 15 to 49 seconds after the deadline.
+- **What we saw fire.** In our third run the stop fired and the instance ended
+  **Stopped**, as described above.
+- **What we did not see.** The stale-script halts (step 2) and the systemd
+  fallback (step 4) never ran in our launches. Treat them as untested.
+- **To cancel a scheduled stop** from the instance, run `sudo shutdown -c`. Do
+  not do this unless you mean to extend the session. Then arm a new one.
+- **This protects your bill, not your data.** A stopped machine cannot be read.
+  Fetch first (see above).
+
 ## Part 10: Before you launch on an 8-GPU A100 instance (not yet tested)
 
 **Status: written from our T4 experience. Nobody has run this job on an 8-GPU
