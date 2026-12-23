@@ -265,6 +265,246 @@ Our test ran for about two and a half minutes. We estimate it cost cents, but Bi
 If a launch fails with `VcpuLimitExceeded`, the instances already running use
 up your quota. Terminate the old ones first, or ask for a higher quota.
 
+## Part 8: What a real job on a T4 taught us
+
+We ran a real search job (a protein-design pipeline) three times on a
+`g4dn.xlarge` (one NVIDIA T4, about 15 GB of GPU memory). The first two runs
+stopped at bugs in our own job script. The third ran for 2.7 hours. This part
+lists what we learned so you do not repeat it. The numbers come from one
+machine type and one job. Treat them as examples, not guarantees.
+
+### What a run looked like
+
+| Step | What we saw |
+|---|---|
+| Install of the Python environment | about 73 seconds |
+| GPU check (the repo's smoke test on the T4) | about 33 seconds, `Tesla T4`, 14912 MiB |
+| Downloads | two model checkpoints (2.9 GB and 4.1 GB) and the AlphaFold2 parameters (5.6 GB), about 12.6 GB in total |
+| Free space on the root disk at the start | about 50 GB |
+
+The checkpoints were checked against the size and sha256 that the Hugging Face
+API publishes. The `uv` installer and the Foldseek download were not pinned or
+checksummed. That is a known risk. If you copy this setup, pin both.
+
+### How much GPU memory and time it used
+
+- Best-of-n search at `max_batch_size` 4 fit on the T4. Three slices of 8
+  designs peaked at 8229, 9949 and 10507 MiB of 15360 MiB. They took 11 to 23
+  minutes each, which is about 28 designs per T4 GPU-hour.
+- A beam-search slice at the repository defaults peaked at 12275 MiB and had
+  not finished after 81 minutes. Plan for it to be much slower and heavier than
+  best-of-n.
+- The instance ran for 2.7 hours but the three slices were only 0.86 GPU-hours
+  of that. The rest was setup, the beam-search slice and waiting. Budget for
+  the whole instance lifetime, not only the slices.
+
+### On a Windows laptop
+
+- Put `PYTHONUTF8=1` in front of `connector.py logs`. A check mark in the job
+  log can crash the command with `UnicodeEncodeError ... charmap` when the
+  output is piped. Example: `PYTHONUTF8=1 python connector.py logs i-YOURID`.
+- Do not run a script that imports files from its own folder with
+  `python -I`. The import fails.
+- Files you send to the instance must have Unix (LF) line endings. Windows
+  tools can write CRLF. Check with `grep -c $'\r' yourfile`. It should print 0.
+
+### The connector on AWS
+
+- In our runs `connector.py status` did not work on AWS. Use `watch`, `logs`
+  and `fetch`.
+- `watch` can end later than `--timeout`. It sleeps a whole `--interval`
+  before it checks the time. With `--interval 600 --timeout 1620` ours ended
+  after 1800 seconds.
+- `logs --tail 60` misses the start of the log, where the startup lines are.
+  Use a larger `--tail`, or `fetch` and read the file.
+- Every `submit`, `cancel` and `ssh` should need a yes from a person. In Claude
+  Code you can set this with `ask` rules in `/permissions`.
+
+### Test against real output, not against your own examples
+
+Both launch failures passed every local test.
+
+1. A git check ran from a folder that was not inside the repository. Our tests
+   ran inside a repository, so they never saw it. Run your tests from a folder
+   outside any git repository.
+2. The results file listed design files with paths relative to the repository
+   folder. Our code looked for them relative to the login folder. Our tests
+   used example files we had written ourselves, with absolute paths.
+
+After your first real run, copy the real output files into your tests, keep
+their real relative paths, and rebuild the test data from them.
+
+## Part 9: Get your results off before the machine stops
+
+A long job needs a safety stop, and a stopped machine cannot be read. This part
+explains both, and the order to do things in.
+
+### The safety stop (dead-man switch)
+
+`submit` starts a billed instance and nothing stops it when the job ends. If
+you forget it, the meter keeps running. So our job script schedules a shutdown
+as its first step, for the session deadline plus a few seconds. The job log
+printed the proof:
+
+```
+Shutdown scheduled for <date and time> UTC, use 'shutdown -c' to cancel.
+dead-man switch ARMED: ... MODE=poweroff ...
+```
+
+Read these two lines in the log soon after every launch. If they are missing,
+cancel the instance. This line is written by the script itself on the
+instance, so it is not independent proof that the stop will fire. We watched
+it fire once (below).
+
+### What the halt does
+
+In our third run the halt fired on schedule. In the EC2 console the instance
+showed:
+
+- **Instance state: Stopped.** It was not terminated.
+- **Public IPv4 address and DNS: empty.**
+
+A stopped instance has no public address, so the connector cannot reach it:
+
+```
+python connector.py fetch i-YOURID
+...
+nothing found for i-YOURID        (exit code 1, no files copied)
+```
+
+So **anything you did not copy off before the halt is stuck on the stopped
+disk.** You cannot fetch it. The disk stays and keeps billing until you run
+`cancel`. AWS does not charge compute for a stopped instance, but it does
+charge for its disk. Check your bill to confirm.
+
+### What `fetch` copies
+
+`fetch` copies the job's `outputs/` folder plus `job.log` and `job.exit`. It
+does not copy the rest of the disk. Write everything you want to keep into
+`outputs/`. Our third run's fetch was 210 files and 24.8 MB.
+
+### The order to do things in
+
+1. **Fetch every hour.** One `fetch` of the running instance is cheap.
+2. **Fetch once more at least 20 minutes before the halt.** Not at the last
+   minute.
+3. **Check the copy is complete:** the file count and size look right, and the
+   status file shows how the job ended.
+4. **Then run `cancel`.** It deletes the disk, so there is no undo.
+5. **Check the console.** The instance should say `terminated`. Open EC2,
+   Elastic Block Store, Volumes in the same region. It should list no volume.
+6. **Check nothing else is running.** Terminated instances stay in the list
+   for about an hour.
+
+### Someone must be at the keyboard
+
+Our plan was a timed fetch at 9:44 PM, three minutes before the halt. It
+started at 9:51 PM, after the halt, because the approval prompt for the
+command sat waiting until a person pressed yes. A timer cannot beat an
+approval prompt. If every `fetch` needs a yes, plan the last one early, with a
+person present.
+
+### What to collect before the halt
+
+For each run, copy these into `outputs/` so a fetch gets them:
+
+- the status file and the final outcome of the job,
+- the results tables and the event or cost records,
+- the GPU check (the GPU type and memory) and a list of installed packages,
+- GPU memory samples taken during the job (we sampled every 2 seconds),
+- one real output structure, so you can check chain names and file formats.
+
+A reviewer who was not there should be able to see from these files that
+something meaningful ran on that machine.
+
+### Two numbers for the cost
+
+The connector's ledger counts an instance's lifetime from launch to the
+`cancel` record. If the halt stopped the instance first, the ledger also
+counts the stopped time, so it overstates the time the GPU was running. We
+report both: launch to the halt, and the ledger figure. For our third run they
+were 2.71 and 3.02 T4 GPU-hours. Compute follows the first figure. The disk
+follows the second.
+
+## Part 10: Before you launch on an 8-GPU A100 instance (not yet tested)
+
+**Status: written from our T4 experience. Nobody has run this job on an 8-GPU
+instance yet.** Treat every step here as a plan to check, not as something
+that is known to work.
+
+### What changes compared with the T4
+
+- The smallest A100 instance AWS sells has 8 A100 GPUs and 96 vCPUs. There is
+  no one-GPU version.
+- It costs about 22 dollars an hour on demand. The meter runs from launch to
+  termination, whether or not the GPUs are busy. The environment install and the
+  downloads count too.
+- 100 dollars of credit covers about 4.5 hours of wall clock.
+- A test that fails on a T4 costs cents. The same bug on this instance costs
+  about 22 dollars an hour. Our first two launches failed on T4s and cost about
+  50 cents together at the on-demand price we assumed. Run the same job script
+  on a T4 first, for at least the install, the GPU check and one slice.
+
+### Before you launch
+
+1. **Quota.** Request "Running On-Demand P instances" for 96 vCPUs in the same
+   region as your key pair. The quota request is slow. Do it first.
+2. **Spend limit.** If your account has a low spend limit, raise it. A limit of
+   20 dollars is reached in under an hour. Raising a limit costs nothing by
+   itself. Set a billing alarm too.
+3. **A deadline.** The plan we were given: 4 hours of wall clock, which is 32
+   GPU-hours across 8 GPUs, then stop. Count the setup time inside those 4
+   hours. Set the safety stop (Part 9) for launch plus 4 hours plus a few
+   minutes.
+4. **One instance only.** Check that nothing else is running before you
+   `submit`, and again after.
+5. **A person at the keyboard** for the whole session, to approve each
+   `fetch` and the final `cancel`.
+
+### The job script was written for one GPU
+
+Our job runs one slice at a time on one GPU. We have not tried 8 at once. Our
+suggestion, which is untested:
+
+- one process per GPU, each started with `CUDA_VISIBLE_DEVICES` set to its own
+  GPU number, so a process cannot see or use the others,
+- the JAX setting `XLA_PYTHON_CLIENT_PREALLOCATE=false` in every process,
+- GPU memory samples for each GPU, not only the first,
+- a results table and a cost record per slice, saved into `outputs/` as each
+  slice ends, so a late failure does not lose them.
+
+If parallel processes interfere with each other, it is better to run fewer GPUs
+and say so than to report numbers that are mixed up.
+
+### Checklist for the first launch
+
+1. Quota approved, spend limit raised, nothing running.
+2. One `submit`, then read the first lines of the log. You want the
+   `dead-man switch ARMED` line and the GPU check. The GPU check should list
+   **8 A100 GPUs**. If it lists fewer, cancel.
+3. Watch the install and downloads finish.
+4. After the first slice ends, look at its results and cost record before
+   anything else. A first slice that failed or looks wrong is a reason to
+   cancel and fix, not to wait.
+5. Fetch every hour. Make the last fetch at least 20 minutes before the stop.
+6. Fetch first, then `cancel`.
+7. In the console, check the instance says `terminated` and the Volumes page
+   is empty.
+
+### What to bring back to prove something meaningful ran
+
+Before the instance stops, copy these into `outputs/` and fetch them:
+
+- the GPU check (the GPU type and count),
+- the status file and the final outcome of the job,
+- the report file and the table of clusters against GPU-hours,
+- the results table and the cost record for each finished slice,
+- GPU memory samples for each GPU,
+- the job log.
+
+Report the GPU type with every number. An A100 GPU-hour is not a T4 GPU-hour.
+Do not compare them.
+
 ## Known blocker: the Free Plan
 
 On a **Free Plan** account, `check` and every other AWS action fail with:
@@ -293,3 +533,18 @@ here, instead of showing the raw AWS error.
   reaches a commit, treat it as leaked. Deactivate it in IAM and make a new
   one.
 - When the project is over, delete the IAM access key and the key pair.
+- Our job needed no AWS keys on the instance, so we put none there. The
+  console showed no IAM role on our third instance. Do not copy your access
+  keys onto a machine you rent.
+- The console also showed `IMDSv2: Optional` with a recommendation to require
+  it. We did not change it on a throwaway instance with no role. Consider
+  requiring it if you attach a role.
+- Two downloads in our job were not pinned or checked against a published
+  checksum: the `uv` installer and the Foldseek tarball. The model checkpoints
+  were checked against the published size and sha256. If you copy our setup,
+  pin both once you have a checksum you verified yourself.
+- Before you share a log or paste one into chat, mask the instance login name
+  (for example, replace any `/home/<name>` with `/home/<instance-user>`) and
+  leave out public addresses, account numbers and key names.
+- A spend limit protects you only if it is set. Know yours before you launch.
+  An 8-GPU A100 instance costs about 22 dollars an hour.
