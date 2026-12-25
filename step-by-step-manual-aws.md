@@ -579,6 +579,35 @@ Before the instance stops, copy these into `outputs/` and fetch them:
 Report the GPU type with every number. An A100 GPU-hour is not a T4 GPU-hour.
 Do not compare them.
 
+### What the console showed (read on 24 December 2026, Ohio)
+
+We read these in the EC2 console under Instance types. Prices change, so read
+them again before you plan a budget.
+
+| | `g4dn.xlarge` (our T4 runs) | `p4d.24xlarge` (8 A100 GPUs) |
+|---|---|---|
+| GPUs | 1 NVIDIA T4 | 8 NVIDIA A100, 40 GiB each |
+| vCPUs | 4 | 96 |
+| Memory | 16 GiB | 1152 GiB |
+| On-Demand Linux price | 0.526 USD per hour | 21.95764 USD per hour |
+
+At that price, 4 hours is about 88 dollars and 4.5 hours is about 99 dollars.
+The `p4d.24xlarge` is offered in all three Ohio zones (`us-east-2a`, `us-east-2b`
+and `us-east-2c`).
+
+### Things to check on the A100 instance (not tested)
+
+- **Where the job writes.** The `p4d.24xlarge` has 8000 GB of local SSD
+  storage (8 disks), and its root volume is EBS. AWS says local instance
+  storage does not survive a stop. We have not tested this. Keep everything you
+  want to keep on the root volume, in the folder that `fetch` copies, and do not
+  point the job at the local SSD disks.
+- **The stop.** We saw the safety stop leave a `g4dn.xlarge` Stopped. Nobody has
+  seen what it does on a `p4d.24xlarge`. After the stop fires, read the console.
+  If it says `Terminated` and not `Stopped`, the disk is already gone.
+- **Capacity.** A launch of this size can be refused for lack of capacity in one
+  zone. If it is, try another zone. We have not hit this.
+
 ## Known blocker: the Free Plan
 
 On a **Free Plan** account, `check` and every other AWS action fail with:
